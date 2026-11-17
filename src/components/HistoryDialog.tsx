@@ -89,6 +89,7 @@ export function HistoryDialog({ onClose }: HistoryDialogProps) {
   const [sort, setSort] = useState(loadSort);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -102,8 +103,14 @@ export function HistoryDialog({ onClose }: HistoryDialogProps) {
       sort: sort.field,
       desc: sort.desc,
     })
-      .then((result) => { if (current) setData(result); })
-      .catch(() => {}) // previous page stays shown
+      .then((result) => {
+        if (!current) return;
+        setLoadError(null);
+        // a delete or sync can shrink the list past this page
+        if (result.entries.length === 0 && page > 0) setPage(Math.max(0, Math.ceil(result.total / PAGE_SIZE) - 1));
+        else setData(result);
+      })
+      .catch((e) => { if (current) setLoadError(String(e)); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [page, search, sourceFilter, statusFilter, sort, reload]);
@@ -206,9 +213,9 @@ export function HistoryDialog({ onClose }: HistoryDialogProps) {
       }
       size="full"
     >
-        {error && (
+        {(error || loadError) && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--danger)" }}>
-            {error}
+            {error || loadError}
           </div>
         )}
 
@@ -305,7 +312,7 @@ export function HistoryDialog({ onClose }: HistoryDialogProps) {
                   </td>
                 </tr>
               ))}
-              {data.entries.length === 0 && !loading && (
+              {data.entries.length === 0 && !loading && !loadError && (
                 <tr>
                   <td
                     colSpan={6}
