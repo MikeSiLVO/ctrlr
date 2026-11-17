@@ -5,7 +5,7 @@ import type { RssFeedEntry, RssRuleEntry, RssMatchResult } from "../../types";
 import { formatEpisode } from "../../format";
 import { useDialog } from "../AppDialog";
 import { Select } from "../Select";
-import { Checkbox, INPUT_STYLE, Input } from "../ui";
+import { Checkbox, INPUT_STYLE, Input, wholeNumber } from "../ui";
 import { SmallButton } from "./SmallButton";
 
 /** Rules tab: download rules with edit, delete and a test run against a feed. */
@@ -296,7 +296,7 @@ export function RulesTab() {
                     onChange={(e) =>
                       setEditing({
                         ...editing,
-                        start_season: Number(e.target.value) || 0,
+                        start_season: Math.max(0, wholeNumber(e.target.value)),
                       })
                     }
                     className="px-2 py-1.5 rounded text-sm outline-none"
@@ -320,7 +320,7 @@ export function RulesTab() {
                     onChange={(e) =>
                       setEditing({
                         ...editing,
-                        start_episode: Number(e.target.value) || 0,
+                        start_episode: Math.max(0, wholeNumber(e.target.value)),
                       })
                     }
                     className="px-2 py-1.5 rounded text-sm outline-none"

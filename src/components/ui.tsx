@@ -264,7 +264,7 @@ export function Input({
   );
 }
 
-/** Labeled settings number input; empty or invalid input reads as 0. */
+/** Labeled settings number input; whole numbers, blank reads as 0, held within bounds on blur. */
 export function NumInput({
   label,
   value,
@@ -292,12 +292,22 @@ export function NumInput({
         value={value}
         min={min}
         max={max}
-        onChange={(e) => onChange(Number(e.target.value) || 0)}
+        onChange={(e) => onChange(wholeNumber(e.target.value))}
+        // bounds apply on blur; typing 120 with min 60 passes through 1 and 12
+        onBlur={() => {
+          const held = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
+          if (held !== value) onChange(held);
+        }}
         className="px-2 py-1.5 rounded text-sm outline-none"
         style={INPUT_STYLE}
       />
     </div>
   );
+}
+
+/** Whole number typed into a number field, 0 when blank or not a number. */
+export function wholeNumber(raw: string): number {
+  return Math.trunc(Number(raw)) || 0;
 }
 
 /** Muted centered note standing in for a settings tab, such as loading or connect first. */

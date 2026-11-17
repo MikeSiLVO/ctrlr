@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import * as api from "../api";
 import type { TorrentProperties } from "../api";
 import { Select } from "./Select";
-import { INPUT_STYLE, DialogShell } from "./ui";
+import { INPUT_STYLE, DialogShell, wholeNumber } from "./ui";
 
 /** Props for the per-torrent properties dialog. */
 interface PropertiesDialogProps {
@@ -61,7 +61,7 @@ export function PropertiesDialog({ hash, onClose }: PropertiesDialogProps) {
                   type="number"
                   min={0}
                   value={props.max_uploads}
-                  onChange={(e) => set("max_uploads", Number(e.target.value) || 0)}
+                  onChange={(e) => set("max_uploads", wholeNumber(e.target.value))}
                   className="flex-1 px-2 py-1 rounded text-xs outline-none"
                   style={INPUT_STYLE}
                 />
@@ -74,7 +74,7 @@ export function PropertiesDialog({ hash, onClose }: PropertiesDialogProps) {
                   type="number"
                   min={0}
                   value={props.peers_min}
-                  onChange={(e) => set("peers_min", Number(e.target.value) || 0)}
+                  onChange={(e) => set("peers_min", wholeNumber(e.target.value))}
                   className="flex-1 px-2 py-1 rounded text-xs outline-none"
                   style={INPUT_STYLE}
                 />
@@ -87,7 +87,7 @@ export function PropertiesDialog({ hash, onClose }: PropertiesDialogProps) {
                   type="number"
                   min={0}
                   value={props.peers_max}
-                  onChange={(e) => set("peers_max", Number(e.target.value) || 0)}
+                  onChange={(e) => set("peers_max", wholeNumber(e.target.value))}
                   className="flex-1 px-2 py-1 rounded text-xs outline-none"
                   style={INPUT_STYLE}
                 />
@@ -100,7 +100,7 @@ export function PropertiesDialog({ hash, onClose }: PropertiesDialogProps) {
                   type="number"
                   min={-1}
                   value={props.tracker_numwant}
-                  onChange={(e) => set("tracker_numwant", Number(e.target.value))}
+                  onChange={(e) => set("tracker_numwant", wholeNumber(e.target.value))}
                   className="flex-1 px-2 py-1 rounded text-xs outline-none"
                   style={INPUT_STYLE}
                 />

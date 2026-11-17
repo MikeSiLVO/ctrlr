@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import * as api from "../../api";
 import type { SchedulerConfig, SchedulerProfile, SchedulerGrid } from "../../types";
 import { formatLimit } from "../../format";
-import { Checkbox, INPUT_STYLE, SaveFooter, SectionLabel, TabError, TabNotice } from "../ui";
+import { Checkbox, INPUT_STYLE, SaveFooter, SectionLabel, TabError, TabNotice, wholeNumber } from "../ui";
 
 /** Grid day keys, Monday first. */
 const DAY_KEYS: (keyof SchedulerGrid)[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -215,7 +215,7 @@ export function SchedulerTab() {
                 type="number"
                 min={0}
                 value={p.down_kb}
-                onChange={(e) => updateProfile(i, { down_kb: Number(e.target.value) || 0 })}
+                onChange={(e) => updateProfile(i, { down_kb: Math.max(0, wholeNumber(e.target.value)) })}
                 className="px-1.5 py-1 rounded text-xs w-16"
                 style={INPUT_STYLE}
                 title={t("settings.scheduler.downloadLimit")}
@@ -225,7 +225,7 @@ export function SchedulerTab() {
                 type="number"
                 min={0}
                 value={p.up_kb}
-                onChange={(e) => updateProfile(i, { up_kb: Number(e.target.value) || 0 })}
+                onChange={(e) => updateProfile(i, { up_kb: Math.max(0, wholeNumber(e.target.value)) })}
                 className="px-1.5 py-1 rounded text-xs w-16"
                 style={INPUT_STYLE}
                 title={t("settings.scheduler.uploadLimit")}

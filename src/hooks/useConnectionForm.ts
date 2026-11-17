@@ -4,6 +4,12 @@ import type { ConnectionSettings } from "../api";
 /** Connection types a profile can use, most common first. */
 export const CONNECTION_TYPES = ["ssh", "tcp", "xmlrpc", "http", "unix"] as const;
 
+/** Parse a typed port, the default when blank, 0 or not a number, held within 1-65535. */
+function parsePort(raw: string, fallback: number): number {
+  const n = Math.trunc(Number(raw)) || 0;
+  return n ? Math.min(65535, Math.max(1, n)) : fallback;
+}
+
 /** Use the connection form's values for every type, built into or loaded from profile settings. */
 export function useConnectionForm() {
   // empty connType means choose a type, for a new profile or first install
@@ -58,14 +64,14 @@ export function useConnectionForm() {
     const settings: ConnectionSettings = { profile: profile ?? undefined, conn_type: connType };
     if (connType === "ssh") {
       settings.ssh_host = sshHost;
-      const parsedSshPort = Number(sshPort) || 22;
+      const parsedSshPort = parsePort(sshPort, 22);
       if (parsedSshPort !== 22) settings.ssh_port = parsedSshPort;
       settings.ssh_user = sshUser || undefined;
       settings.ssh_password = sshPassword || undefined;
       settings.remote_socket = remoteSocket;
     } else if (connType === "tcp") {
       settings.host = host;
-      settings.port = Number(port) || 5000;
+      settings.port = parsePort(port, 5000);
     } else if (connType === "http" || connType === "xmlrpc") {
       settings.url = url;
       if (username) settings.username = username;
