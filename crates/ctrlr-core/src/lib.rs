@@ -15,5 +15,5 @@ pub use client::{ConnectionTarget, RtorrentClient};
 pub use config::Config;
 pub use meta::TorrentMeta;
 pub use rpc::RpcError;
-pub use ssh::SshTunnel;
+pub use ssh::{ConnectStage, SshTunnel};
 pub use torrent::{ServerCapabilities, SystemInfo, Torrent, TorrentDetails, TorrentFile, TorrentPeer, TorrentProperties, TorrentTracker, TransferStats};

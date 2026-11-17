@@ -180,6 +180,25 @@ export function DialogShell({
   );
 }
 
+/** Full-window connect card, covering the main view when shown over it. */
+export function ConnectFrame({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div className="fixed inset-0 z-[90] flex items-center justify-center p-6" style={{ background: "var(--bg-secondary)" }}>
+      <div
+        className="w-full max-w-[520px] max-h-full overflow-auto rounded-lg flex flex-col"
+        style={{ background: "var(--bg-primary)", border: "1px solid var(--border)" }}
+      >
+        <div className="px-5 py-4" style={{ borderBottom: "1px solid var(--border)" }}>
+          <div className="text-base font-semibold" style={{ color: "var(--text-primary)" }}>Ctrl+R</div>
+          <div className="text-xs" style={{ color: "var(--text-secondary)" }}>{t("connect.title")}</div>
+        </div>
+        <div className="p-5 flex flex-col gap-4">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /** Muted heading over a group of settings. */
 export function SectionLabel({ children }: { children: React.ReactNode }) {
   return (

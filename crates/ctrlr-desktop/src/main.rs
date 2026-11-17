@@ -70,6 +70,8 @@ struct AppState {
     tray_info: Arc<std::sync::Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>>,
     /// Launch connect, running or failed with its retry, cleared once any connect takes over.
     launch: Mutex<Option<LaunchStatus>>,
+    /// Stop signal for a profile switch or Connect screen connect in flight.
+    connect_cancel: tokio::sync::watch::Sender<()>,
     history_sync: Mutex<HistorySync>,
 }
 
@@ -300,6 +302,7 @@ async fn main() {
         tray: Arc::new(std::sync::Mutex::new(None)),
         tray_info: Arc::new(std::sync::Mutex::new(None)),
         launch: Mutex::new(launch.clone()),
+        connect_cancel: tokio::sync::watch::channel(()).0,
         history_sync: Mutex::new(HistorySync::default()),
     };
 
@@ -387,6 +390,7 @@ async fn main() {
             connection::get_profile_settings,
             connection::get_launch_status,
             connection::cancel_launch_connect,
+            connection::cancel_connect,
             connection::save_profile,
             connection::delete_profile,
             connection::rename_profile,

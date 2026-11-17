@@ -87,10 +87,10 @@ export interface ConnectionSettings {
 }
 
 
-/** Save a profile and connect to it, rolling back the active profile if it fails. */
+/** Save a profile and connect, false if cancelled; the old active one stays unless it connects. */
 export async function saveAndConnect(
   settings: ConnectionSettings,
-): Promise<void> {
+): Promise<boolean> {
   return invoke("save_and_connect", { settings });
 }
 
@@ -479,6 +479,9 @@ export async function getProfileSettings(name: string): Promise<ConnectionSettin
   return invoke("get_profile_settings", { name });
 }
 
+/** Step of an SSH connect, reported as it starts. */
+export type ConnectStage = "reaching" | "logging_in";
+
 /** The launch connect, running or failed, as the Connect screen shows it. */
 export interface LaunchStatus {
   /** Profile the launch connect targets, empty when config.toml could not be read. */
@@ -503,6 +506,11 @@ export async function cancelLaunchConnect(): Promise<void> {
   return invoke("cancel_launch_connect");
 }
 
+/** Cancel a profile switch or Connect screen connect in flight, keeping the live connection. */
+export async function cancelConnect(): Promise<void> {
+  return invoke("cancel_connect");
+}
+
 /** Save a profile and its credential without connecting to it. */
 export async function saveProfile(name: string, settings: ConnectionSettings): Promise<void> {
   return invoke("save_profile", { name, settings });
@@ -518,8 +526,8 @@ export async function renameProfile(oldName: string, newName: string): Promise<v
   return invoke("rename_profile", { oldName, newName });
 }
 
-/** Switch to a different profile, connecting first and then saving it as active. */
-export async function switchProfile(name: string): Promise<void> {
+/** Switch to another profile, connecting first, then saving it as active; false if cancelled. */
+export async function switchProfile(name: string): Promise<boolean> {
   return invoke("switch_profile", { name });
 }
 

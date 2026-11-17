@@ -193,10 +193,11 @@ impl ConnectionConfig {
     }
 }
 
-/// Connect using an explicit config, its password from the OS keyring; only SSH connects up front.
+/// Connect with a config and its keyring password; only SSH connects up front, reporting steps.
 pub async fn connect_with_config(
     profile: &str,
     conn: &ConnectionConfig,
+    report: &(dyn Fn(crate::ConnectStage) + Sync),
 ) -> Result<(crate::RtorrentClient, Option<Arc<crate::SshTunnel>>), Box<dyn std::error::Error>> {
     let password = conn.credential_key(profile).and_then(|key| load_credential(&key));
     match conn {
@@ -216,7 +217,7 @@ pub async fn connect_with_config(
                 .with_port(*ssh_port)
                 .with_user(ssh_user.clone())
                 .with_password(password);
-            tunnel.ensure().await?;
+            tunnel.ensure_reporting(report).await?;
             let tunnel = Arc::new(tunnel);
             Ok((crate::RtorrentClient::ssh(tunnel.clone()), Some(tunnel)))
         }

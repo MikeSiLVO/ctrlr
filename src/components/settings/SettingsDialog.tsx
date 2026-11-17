@@ -1,10 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ServerCapabilities } from "../../types";
 import { SidebarTab, DialogShell } from "../ui";
 import type { ThemeId } from "../../theme";
 import { AboutTab } from "./AboutTab";
-import { ConnectionTab } from "./ConnectionTab";
 import { DebugTab } from "./DebugTab";
 import { GeneralTab } from "./GeneralTab";
 import { RatioTab } from "./RatioTab";
@@ -12,17 +11,12 @@ import { RemoteTab } from "./RemoteTab";
 import { SchedulerTab } from "./SchedulerTab";
 
 /** Tabs of the settings dialog. */
-type Tab = "general" | "remote" | "ratio" | "scheduler" | "connection" | "debug" | "about";
+type Tab = "general" | "remote" | "ratio" | "scheduler" | "debug" | "about";
 
-/** Props for the settings dialog: connect callbacks, opening tab, each preference and setter. */
+/** Props for the settings dialog: each preference and its setter. */
 interface SettingsDialogProps {
-  onConnected: () => void;
-  onDisconnected?: () => void;
   onClose: () => void;
   isConnected?: boolean;
-  initialTab?: Tab;
-  initialProfile?: string;
-  initialAddMode?: boolean;
   closeToTray: boolean;
   onCloseToTrayChange: (v: boolean) => void;
   pollInterval: number;
@@ -58,15 +52,10 @@ interface SettingsDialogProps {
   capabilities?: ServerCapabilities | null;
 }
 
-/** Settings dialog: app, server and connection tabs. */
+/** Settings dialog: app and server tabs. */
 export function SettingsDialog({
-  onConnected,
-  onDisconnected,
   onClose,
   isConnected: connected,
-  initialTab,
-  initialProfile,
-  initialAddMode,
   closeToTray,
   onCloseToTrayChange,
   pollInterval,
@@ -102,12 +91,7 @@ export function SettingsDialog({
   capabilities,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>(initialTab ?? "general");
-  const [addMode, setAddMode] = useState(initialAddMode);
-  // the Connection tab remounts on every visit; the add prompt belongs to the first
-  useEffect(() => {
-    if (tab !== "connection") setAddMode(false);
-  }, [tab]);
+  const [tab, setTab] = useState<Tab>("general");
 
   return (
     <DialogShell
@@ -125,7 +109,6 @@ export function SettingsDialog({
           <SidebarTab label={t("settings.remote")} active={tab === "remote"} onClick={() => setTab("remote")} />
           <SidebarTab label={t("settings.ratio")} active={tab === "ratio"} onClick={() => setTab("ratio")} />
           <SidebarTab label={t("settings.scheduler")} active={tab === "scheduler"} onClick={() => setTab("scheduler")} />
-          <SidebarTab label={t("settings.connection")} active={tab === "connection"} onClick={() => setTab("connection")} />
           <SidebarTab label={t("settings.debug")} active={tab === "debug"} onClick={() => setTab("debug")} />
           <SidebarTab label={t("settings.about")} active={tab === "about"} onClick={() => setTab("about")} />
         </div>
@@ -175,15 +158,6 @@ export function SettingsDialog({
           )}
           {tab === "scheduler" && (
             <SchedulerTab />
-          )}
-          {tab === "connection" && (
-            <ConnectionTab
-              onConnected={onConnected}
-              onDisconnected={onDisconnected ?? (() => {})}
-              isConnected={connected ?? false}
-              initialProfile={initialProfile}
-              initialAddMode={addMode}
-            />
           )}
           {tab === "debug" && (
             <DebugTab capabilities={capabilities ?? null} />

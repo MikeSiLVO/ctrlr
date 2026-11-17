@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use russh::client;
 use russh::ChannelStream;
+use tokio::net::TcpStream;
 use tokio::sync::Mutex;
 
 use crate::rpc::RpcError;
@@ -20,6 +21,14 @@ struct Backoff {
     delay: Option<Duration>,
     next_attempt: Option<Instant>,
     last_error: String,
+}
+
+/// Step of an SSH connect, reported as it starts.
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectStage {
+    Reaching,
+    LoggingIn,
 }
 
 /// Session handler that checks the host key against ~/.ssh/known_hosts.
@@ -125,13 +134,20 @@ impl SshTunnel {
 
     /// Ensure a live session, connecting unless healthy and failing fast during backoff.
     pub async fn ensure(&self) -> Result<(), RpcError> {
+        self.ensure_reporting(&|_| {}).await
+    }
+
+    /// Ensure a live session like ensure(), reporting each step of a connect as it starts.
+    pub async fn ensure_reporting(
+        &self, report: &(dyn Fn(ConnectStage) + Sync),
+    ) -> Result<(), RpcError> {
         if self.is_healthy() {
             return Ok(());
         }
         if let Some(e) = self.backoff_error() {
             return Err(e);
         }
-        let result = self.connect().await;
+        let result = self.connect(report).await;
         let mut b = self.backoff.lock().unwrap_or_else(|e| e.into_inner());
         match &result {
             Ok(()) => *b = Backoff::default(),
@@ -149,7 +165,7 @@ impl SshTunnel {
     }
 
     /// Replace any previous session with a freshly authenticated one.
-    async fn connect(&self) -> Result<(), RpcError> {
+    async fn connect(&self, report: &(dyn Fn(ConnectStage) + Sync)) -> Result<(), RpcError> {
         self.close().await.ok();
 
         let config = Arc::new(client::Config {
@@ -163,19 +179,30 @@ impl SshTunnel {
             host: self.ssh_host.clone(),
             port: self.ssh_port,
         };
+        report(ConnectStage::Reaching);
+        let (host, port) = (&*self.ssh_host, self.ssh_port);
         // uncapped, a silently dropped route waits out the OS TCP timeout, minutes
+        let stream = tokio::time::timeout(Duration::from_secs(10), TcpStream::connect((host, port)))
+            .await
+            .map_err(|_| RpcError::Unreachable(format!(
+                "No answer from {host} on port {port} after 10s, check the host and port"
+            )))?
+            .map_err(|e| {
+                RpcError::Unreachable(format!("SSH connect to {host}:{port} failed: {e}"))
+            })?;
         let mut ssh = tokio::time::timeout(
             Duration::from_secs(20),
-            client::connect(config, (&*self.ssh_host, self.ssh_port), handler),
+            client::connect_stream(config, stream, handler),
         )
             .await
-            .map_err(|_| RpcError::Unreachable(format!("SSH connect to {} timed out after 20s", self.ssh_host)))?
+            .map_err(|_| RpcError::Unreachable(format!("SSH handshake with {host} timed out after 20s")))?
             .map_err(|e| {
-                let msg = format!("SSH connect to {} failed: {e}", self.ssh_host);
+                let msg = format!("SSH connect to {host} failed: {e}");
                 // a refused or changed host key also lands here, and the host did answer
                 if matches!(e, russh::Error::IO(_)) { RpcError::Unreachable(msg) } else { RpcError::Connection(msg) }
             })?;
 
+        report(ConnectStage::LoggingIn);
         let password = self.password.as_deref().unwrap_or("");
         let auth = tokio::time::timeout(
             Duration::from_secs(30),

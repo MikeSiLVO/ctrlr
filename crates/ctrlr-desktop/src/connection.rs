@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 
-use ctrlr_core::{RtorrentClient, ServerCapabilities, SshTunnel};
+use ctrlr_core::{ConnectStage, RtorrentClient, ServerCapabilities, SshTunnel};
 use ctrlr_core::config::{self, Config, ConnectionConfig};
 
 use crate::history::HistorySync;
@@ -218,22 +218,29 @@ fn conn_desc(conn: &ConnectionConfig) -> String {
     }
 }
 
-/// Connect to a profile as the live connection, ending any launch retry; old one ends on success.
+/// Connect to a profile, ending launch retry; old connection ends on success, false if cancelled.
 async fn connect_and_store(
+    app: &tauri::AppHandle,
     state: &AppState,
     name: &str,
     conn: &ConnectionConfig,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     *state.launch.lock().await = None;
-    let (client, tunnel) = config::connect_with_config(name, conn)
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut cancel = state.connect_cancel.subscribe();
+    let report = |stage: ConnectStage| { app.emit("connect-stage", stage).ok(); };
+    let connect = async {
+        config::connect_with_config(name, conn, &report).await.map_err(|e| e.to_string())
+    };
+    let (client, tunnel) = tokio::select! {
+        result = connect => result?,
+        _ = cancel.changed() => return Ok(false),
+    };
 
     if let Some(prev) = teardown_connection(state).await {
         state.activity_log.info("connection", format!("Disconnected from profile '{prev}'"));
     }
     store_connection(state, name, conn, client, tunnel).await;
-    Ok(())
+    Ok(true)
 }
 
 /// Store a client as the live connection, resetting the scheduler; capabilities wait for first use.
@@ -268,7 +275,8 @@ pub(crate) async fn launch_connect(app: tauri::AppHandle, name: String, conn: Co
             status.connecting = true;
             app.emit("launch-status", status.clone()).ok();
         }
-        let result = config::connect_with_config(&name, &conn)
+        let report = |stage: ConnectStage| { app.emit("connect-stage", stage).ok(); };
+        let result = config::connect_with_config(&name, &conn, &report)
             .await
             .map_err(|e| (is_unreachable(&*e), e.to_string()));
 
@@ -312,12 +320,20 @@ pub async fn cancel_launch_connect(state: State<'_, AppState>) -> Result<(), Str
     Ok(())
 }
 
-/// Save a profile and connect to it, rolling back the active profile if it fails.
+/// Cancel a profile switch or Connect screen connect in flight, keeping the live connection.
+#[tauri::command]
+pub async fn cancel_connect(state: State<'_, AppState>) -> Result<(), String> {
+    state.connect_cancel.send_replace(());
+    Ok(())
+}
+
+/// Save a profile and connect, false if cancelled; the old active one stays unless it connects.
 #[tauri::command]
 pub async fn save_and_connect(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     settings: ConnectionSettings,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let profile_name = settings.profile.clone().unwrap_or_else(|| "default".to_string());
     let conn_config = settings.to_connection_config()?;
     save_connection_credential(&profile_name, &conn_config, &settings)?;
@@ -328,15 +344,15 @@ pub async fn save_and_connect(
     cfg.active = profile_name.clone();
     cfg.save()?;
 
-    if let Err(e) = connect_and_store(&state, &profile_name, &conn_config).await {
-        // keep the profile, but a failing one must not auto-connect on next launch
+    let result = connect_and_store(&app, &state, &profile_name, &conn_config).await;
+    if !matches!(result, Ok(true)) {
+        // keep the profile, but one that never connected must not auto-connect on next launch
         if let Ok(mut cfg) = Config::load() {
             cfg.active = previous_active;
             cfg.save().ok();
         }
-        return Err(e);
     }
-    Ok(())
+    result
 }
 
 /// Whether an RPC client is currently held.
@@ -486,20 +502,24 @@ pub async fn rename_profile(state: State<'_, AppState>, old_name: String, new_na
     Ok(())
 }
 
-/// Switch to another profile, connecting first, then saving it as active; a failed save only warns.
+/// Switch to another profile, connecting first, then saving it as active; false if cancelled.
 #[tauri::command]
-pub async fn switch_profile(state: State<'_, AppState>, name: String) -> Result<(), String> {
+pub async fn switch_profile(
+    app: tauri::AppHandle, state: State<'_, AppState>, name: String,
+) -> Result<bool, String> {
     let mut cfg = Config::load().map_err(|e| e.to_string())?;
     let conn = cfg.profiles.get(&name)
         .ok_or_else(|| format!("profile '{name}' does not exist"))?
         .clone();
 
-    connect_and_store(&state, &name, &conn).await?;
+    if !connect_and_store(&app, &state, &name, &conn).await? {
+        return Ok(false);
+    }
 
     cfg.active = name;
     // the switch already happened; an error here would leave the frontend on the old profile
     if let Err(e) = cfg.save() {
         state.activity_log.warn("settings", format!("Could not save the active profile: {e}"));
     }
-    Ok(())
+    Ok(true)
 }

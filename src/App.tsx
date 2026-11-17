@@ -16,6 +16,7 @@ import { TorrentTable } from "./components/TorrentTable";
 import { DetailPanel } from "./components/detail/DetailPanel";
 import { LogDialog } from "./components/LogDialog";
 import { ConnectScreen } from "./components/ConnectScreen";
+import { ConnectWait } from "./components/ConnectWait";
 import { StatusBar } from "./components/StatusBar";
 import { AddDialog } from "./components/AddDialog";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
@@ -128,6 +129,10 @@ export default function App() {
   const { t } = useTranslation();
   const dialog = useDialog();
   const [connected, setConnected] = useState<boolean | null>(null);
+  // the connect card stays up after every connect until the first list or its error
+  const [holdForList, setHoldForList] = useState(true);
+  // profile a toolbar switch is connecting to, the card covering the old server's view
+  const [switching, setSwitching] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [selectedHashes, setSelectedHashes] = useState<Set<string>>(new Set());
   const [lastSelectedHash, setLastSelectedHash] = useState<string | null>(null);
@@ -166,17 +171,13 @@ export default function App() {
   const [showLog, setShowLog] = useState(false);
   const [showRss, setShowRss] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [settingsContext, setSettingsContext] = useState<{
-    initialTab?: "connection";
-    initialProfile?: string;
-    initialAddMode?: boolean;
-  } | null>(null);
+  const [connections, setConnections] = useState<{ add: true } | { edit: string; error?: string } | null>(null);
 
   useEffect(() => {
     api.isConnected().then((c) => {
       setConnected(c);
       if (c) api.getCapabilities().then(setCapabilities).catch((e) => console.error("Failed to fetch capabilities:", e));
-    });
+    }).catch(() => setConnected(false));
     refreshProfiles();
   }, []);
 
@@ -297,6 +298,11 @@ export default function App() {
     api.listTorrents,
     connected ? pollInterval : 0,
   );
+  const listLoading = connected === true && !torrents && !torrentError;
+  useEffect(() => {
+    if (connected && !listLoading) setHoldForList(false);
+  }, [connected, listLoading]);
+
   // the backend retries a failed detection itself; ask again until it has an answer
   useEffect(() => {
     if (connected && !capabilities && torrents) {
@@ -488,9 +494,10 @@ export default function App() {
     }).catch((e) => console.error("Failed to list profiles:", e));
   }
 
-  /** Reset the old server's rows, selection, details and notification baseline. */
+  /** Reset the old server's rows, selection, details, capabilities and notification baseline. */
   function resetServerState() {
     resetTorrents();
+    setCapabilities(null);
     prevTorrentsRef.current = null;
     setSelectedHashes(new Set());
     setLastSelectedHash(null);
@@ -500,7 +507,9 @@ export default function App() {
   function handleConnected() {
     resetServerState();
     setConnected(true);
+    setHoldForList(true);
     setShowSettings(false);
+    setConnections(null);
     refreshProfiles();
     api.getCapabilities().then(setCapabilities).catch((e) => console.error("Failed to fetch capabilities:", e));
   }
@@ -511,44 +520,34 @@ export default function App() {
   }, []);
 
   async function handleSwitchProfile(name: string) {
+    setActionError(null);
+    setSwitching(name);
     try {
-      setActionError(null);
-      await api.switchProfile(name);
-      resetServerState();
-      setActiveProfile(name);
-      setConnected(true);
-      try {
-        setCapabilities(await api.getCapabilities());
-      } catch (e) {
-        console.error("Failed to fetch capabilities after profile switch:", e);
-        setCapabilities(null);
-      }
+      if (await api.switchProfile(name)) handleConnected();
     } catch (e) {
-      setActionError(String(e));
+      setConnections({ edit: name, error: String(e) });
+    } finally {
+      setSwitching(null);
     }
+  }
+
+  function handleDisconnected() {
+    resetServerState();
+    setConnected(false);
+    setHoldForList(true);
+    setActiveProfile(null);
+    setConnections(null);
+    refreshProfiles();
   }
 
   async function handleDisconnect() {
     try {
       setActionError(null);
       await api.disconnect();
-      resetServerState();
-      setConnected(false);
-      setActiveProfile(null);
-      refreshProfiles();
+      handleDisconnected();
     } catch (e) {
       setActionError(String(e));
     }
-  }
-
-  function handleEditProfile(name: string) {
-    setSettingsContext({ initialTab: "connection", initialProfile: name });
-    setShowSettings(true);
-  }
-
-  function handleAddProfile() {
-    setSettingsContext({ initialTab: "connection", initialAddMode: true });
-    setShowSettings(true);
   }
 
   async function handleAction(action: () => Promise<void>) {
@@ -645,14 +644,11 @@ export default function App() {
   }
 
   if (connected === null) {
-    return (
-      <div
-        className="flex items-center justify-center h-screen"
-        style={{ color: "var(--text-secondary)" }}
-      >
-        {t("app.connecting")}
-      </div>
-    );
+    return <ConnectWait text={t("app.connecting")} />;
+  }
+
+  if (holdForList && listLoading) {
+    return <ConnectWait text={t("app.loadingTorrents")} onCancel={handleDisconnect} />;
   }
 
   return (
@@ -688,14 +684,14 @@ export default function App() {
         onLog={() => setShowLog(true)}
         onRss={() => setShowRss(true)}
         onHistory={() => setShowHistory(true)}
-        onSettings={() => { setSettingsContext(null); setShowSettings(true); }}
+        onSettings={() => setShowSettings(true)}
         activeProfile={activeProfile}
         profiles={profiles}
         isConnected={connected === true}
         onSwitchProfile={handleSwitchProfile}
         onDisconnect={handleDisconnect}
-        onEditProfile={handleEditProfile}
-        onAddProfile={handleAddProfile}
+        onEditProfile={(name) => setConnections({ edit: name })}
+        onAddProfile={() => setConnections({ add: true })}
       />
 
       {(torrentError || actionError) && (
@@ -820,17 +816,23 @@ export default function App() {
 
       {showSettings && (
         <SettingsDialog
-          onConnected={handleConnected}
-          onDisconnected={() => {
-            resetServerState();
-            setConnected(false);
-            setShowSettings(false);
-            refreshProfiles();
-          }}
-          onClose={() => { setShowSettings(false); setSettingsContext(null); refreshProfiles(); }}
+          onClose={() => setShowSettings(false)}
           isConnected={connected === true}
-          {...(settingsContext ?? {})}
           {...settingsPropsWithCaps}
+        />
+      )}
+
+      {switching && (
+        <ConnectWait text={t("connect.connecting", { profile: switching })} onCancel={api.cancelConnect} steps />
+      )}
+
+      {connections && (
+        <ConnectScreen
+          start={connections}
+          activeProfile={activeProfile}
+          onConnected={handleConnected}
+          onDisconnected={handleDisconnected}
+          onClose={() => { setConnections(null); refreshProfiles(); }}
         />
       )}
     </div>
