@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { listen } from "@tauri-apps/api/event";
 import * as api from "../../api";
-import type { ConnectionSettings, LaunchStatus } from "../../api";
+import { CONNECTION_TYPES, useConnectionForm } from "../../hooks/useConnectionForm";
 import { Select } from "../Select";
 import { useDialog } from "../AppDialog";
-import { Input } from "../ui";
+import { ConnectionFields } from "./ConnectionFields";
 
-/** Connection tab: profile add, rename and delete, the connection form, and any launch retry. */
+/** Connection tab: profile add, rename and delete, and the connection form. */
 export function ConnectionTab({
   onConnected,
   onDisconnected,
@@ -36,54 +35,13 @@ export function ConnectionTab({
   // null until listProfiles resolves; never a guessed profile name
   const [selectedProfile, setSelectedProfile] = useState<string | null>(null);
 
-  // empty connType means choose a type, for a new profile or first install
-  const [connType, setConnType] = useState("");
-  const [sshHost, setSshHost] = useState("");
-  const [sshPort, setSshPort] = useState("22");
-  const [sshUser, setSshUser] = useState("");
-  const [sshPassword, setSshPassword] = useState("");
-  const [remoteSocket, setRemoteSocket] = useState("");
-  const [host, setHost] = useState("localhost");
-  const [port, setPort] = useState("5000");
-  const [url, setUrl] = useState("");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [socket, setSocket] = useState("");
+  const form = useConnectionForm();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [launch, setLaunch] = useState<LaunchStatus | null>(null);
-  const [now, setNow] = useState(() => Date.now() / 1000);
 
   function resetForm() {
-    setConnType("");
-    setSshHost("");
-    setSshPort("22");
-    setSshUser("");
-    setSshPassword("");
-    setRemoteSocket("");
-    setHost("localhost");
-    setPort("5000");
-    setUrl("");
-    setUsername("");
-    setPassword("");
-    setSocket("");
+    form.reset();
     setError(null);
-  }
-
-  function applySettings(settings: ConnectionSettings | null) {
-    if (!settings) { resetForm(); return; }
-    setConnType(settings.conn_type);
-    setSshHost(settings.ssh_host ?? "");
-    setSshPort(settings.ssh_port ? String(settings.ssh_port) : "22");
-    setSshUser(settings.ssh_user ?? "");
-    setSshPassword(settings.ssh_password ?? "");
-    setRemoteSocket(settings.remote_socket ?? "");
-    setHost(settings.host ?? "localhost");
-    setPort(settings.port ? String(settings.port) : "5000");
-    setUrl(settings.url ?? "");
-    setUsername(settings.username ?? "");
-    setPassword(settings.password ?? "");
-    setSocket(settings.socket ?? "");
   }
 
   // settings load only in the selectedProfile effect below
@@ -94,23 +52,7 @@ export function ConnectionTab({
       setActiveProfile(result.active);
       setSelectedProfile(initProfile ?? result.active ?? result.startup ?? "default");
     }).catch((e) => setError(String(e)));
-    api.getLaunchStatus().then((status) => {
-      if (!status) return;
-      setLaunch(status);
-      setError(status.error);
-    });
-    const unlisten = listen<LaunchStatus>("launch-retry", (event) => {
-      setLaunch(event.payload);
-      setError(event.payload.error);
-    });
-    return () => { unlisten.then((f) => f()); };
   }, []);
-
-  useEffect(() => {
-    if (launch?.retry_at == null) return;
-    const id = setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => clearInterval(id);
-  }, [launch?.retry_at]);
 
   useEffect(() => {
     if (initialAddModeRef.current) handleAddProfile();
@@ -121,32 +63,10 @@ export function ConnectionTab({
     let current = true;
     api.getProfileSettings(selectedProfile).then((settings) => {
       // null when the profile is not on disk yet, newly added
-      if (current) applySettings(settings);
+      if (current) form.load(settings);
     }).catch((e) => { if (current) setError(String(e)); });
     return () => { current = false; };
   }, [selectedProfile]);
-
-  function buildSettings(): ConnectionSettings {
-    const settings: ConnectionSettings = { profile: selectedProfile ?? undefined, conn_type: connType };
-    if (connType === "ssh") {
-      settings.ssh_host = sshHost;
-      const parsedSshPort = Number(sshPort) || 22;
-      if (parsedSshPort !== 22) settings.ssh_port = parsedSshPort;
-      settings.ssh_user = sshUser || undefined;
-      settings.ssh_password = sshPassword || undefined;
-      settings.remote_socket = remoteSocket;
-    } else if (connType === "tcp") {
-      settings.host = host;
-      settings.port = Number(port) || 5000;
-    } else if (connType === "http" || connType === "xmlrpc") {
-      settings.url = url;
-      if (username) settings.username = username;
-      if (password) settings.password = password;
-    } else if (connType === "unix") {
-      settings.socket = socket;
-    }
-    return settings;
-  }
 
   const [saved, setSaved] = useState(false);
 
@@ -155,7 +75,7 @@ export function ConnectionTab({
     setLoading(true);
     setError(null);
     try {
-      await api.saveProfile(selectedProfile, buildSettings());
+      await api.saveProfile(selectedProfile, form.build(selectedProfile));
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     } catch (err) {
@@ -169,9 +89,8 @@ export function ConnectionTab({
     e.preventDefault();
     setLoading(true);
     setError(null);
-    setLaunch(null);
     try {
-      await api.saveAndConnect(buildSettings());
+      await api.saveAndConnect(form.build(selectedProfile));
       setActiveProfile(selectedProfile);
       onConnected();
     } catch (err) {
@@ -279,97 +198,23 @@ export function ConnectionTab({
       <div className="flex flex-col gap-1">
         <label className="text-xs" style={{ color: "var(--text-secondary)" }}>{t("settings.connection.connType")}</label>
         <Select
-          value={connType}
-          onChange={setConnType}
+          value={form.connType}
+          onChange={form.setConnType}
           options={[
-            ...(!connType ? [{ value: "", label: t("settings.connection.selectType") }] : []),
-            { value: "ssh", label: t("settings.connection.ssh") },
-            { value: "xmlrpc", label: t("settings.connection.xmlrpc") },
-            { value: "tcp", label: t("settings.connection.tcp") },
-            { value: "http", label: t("settings.connection.http") },
-            { value: "unix", label: t("settings.connection.unix") },
+            ...(!form.connType ? [{ value: "", label: t("settings.connection.selectType") }] : []),
+            ...CONNECTION_TYPES.map((type) => ({ value: type, label: t(`settings.connection.${type}`) })),
           ]}
           className="text-sm"
         />
       </div>
 
-      {connType === "ssh" && (
-        <>
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <Input label={t("settings.connection.host")} value={sshHost} onChange={setSshHost} placeholder="seedbox.example.com" />
-            </div>
-            <div className="w-20">
-              <Input label={t("settings.connection.sshPort")} value={sshPort} onChange={setSshPort} placeholder="22" />
-            </div>
-          </div>
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <Input label={t("settings.connection.username")} value={sshUser} onChange={setSshUser} placeholder="user" />
-            </div>
-            <div className="flex-1">
-              <Input label={t("settings.connection.password")} value={sshPassword} onChange={setSshPassword} type="password" />
-            </div>
-          </div>
-          <Input label={t("settings.connection.remoteSocket")} value={remoteSocket} onChange={setRemoteSocket} placeholder="/home/user/.config/rtorrent/socket" />
-        </>
-      )}
-
-      {connType === "tcp" && (
-        <div className="flex gap-3">
-          <div className="flex-1">
-            <Input label={t("settings.connection.host")} value={host} onChange={setHost} placeholder="localhost" />
-          </div>
-          <div className="w-28">
-            <Input label={t("settings.connection.port")} value={port} onChange={setPort} placeholder="5000" />
-          </div>
-        </div>
-      )}
-
-      {connType === "xmlrpc" && (
-        <>
-          <Input label={t("settings.connection.url")} value={url} onChange={setUrl} placeholder="https://server.example.com/xmlrpc" />
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <Input label={t("settings.connection.usernameOptional")} value={username} onChange={setUsername} />
-            </div>
-            <div className="flex-1">
-              <Input label={t("settings.connection.passwordOptional")} value={password} onChange={setPassword} type="password" />
-            </div>
-          </div>
-        </>
-      )}
-
-      {connType === "http" && (
-        <>
-          <Input label={t("settings.connection.url")} value={url} onChange={setUrl} placeholder="https://rtorrent.example.com/RPC2" />
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <Input label={t("settings.connection.usernameOptional")} value={username} onChange={setUsername} />
-            </div>
-            <div className="flex-1">
-              <Input label={t("settings.connection.passwordOptional")} value={password} onChange={setPassword} type="password" />
-            </div>
-          </div>
-        </>
-      )}
-
-      {connType === "unix" && (
-        <Input label={t("settings.connection.socketPath")} value={socket} onChange={setSocket} placeholder="/home/user/.config/rtorrent/socket" />
-      )}
+      <ConnectionFields form={form} />
 
       {error && (
         <div className="text-xs" style={{ color: "var(--danger)" }}>{error}</div>
       )}
-      {launch?.retry_at != null && (
-        <div className="text-xs" style={{ color: "var(--text-secondary)" }}>
-          {launch.retry_at > now
-            ? t("settings.connection.retrying", { seconds: Math.ceil(launch.retry_at - now), attempt: launch.attempt + 1 })
-            : t("settings.connection.retryingNow", { attempt: launch.attempt + 1 })}
-        </div>
-      )}
 
-      {connType && (
+      {form.connType && (
         <div className="flex justify-end gap-2">
           <button
             type="button"

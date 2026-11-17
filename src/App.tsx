@@ -15,6 +15,7 @@ import { Sidebar } from "./components/Sidebar";
 import { TorrentTable } from "./components/TorrentTable";
 import { DetailPanel } from "./components/detail/DetailPanel";
 import { LogDialog } from "./components/LogDialog";
+import { ConnectScreen } from "./components/ConnectScreen";
 import { StatusBar } from "./components/StatusBar";
 import { AddDialog } from "./components/AddDialog";
 import { SettingsDialog } from "./components/settings/SettingsDialog";
@@ -640,13 +641,7 @@ export default function App() {
   const settingsPropsWithCaps = { ...settingsProps, capabilities };
 
   if (connected === false && !showSettings) {
-    return (
-      <SettingsDialog
-        required
-        onConnected={handleConnected}
-        {...settingsPropsWithCaps}
-      />
-    );
+    return <ConnectScreen onConnected={handleConnected} />;
   }
 
   if (connected === null) {

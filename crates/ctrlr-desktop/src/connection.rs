@@ -11,9 +11,14 @@ use ctrlr_core::config::{self, Config, ConnectionConfig};
 use crate::history::HistorySync;
 use crate::{AppState, unix_now};
 
-/// A failed launch connect, as the Connection screen shows it.
+/// The launch connect, running or failed, as the Connect screen shows it.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct LaunchStatus {
+    /// Profile the launch connect targets, empty when config.toml could not be read.
+    pub(crate) profile: String,
+    /// True while an attempt runs.
+    pub(crate) connecting: bool,
+    /// Why the last attempt failed, empty before the first one ends.
     pub(crate) error: String,
     /// Retries made so far.
     pub(crate) attempt: u32,
@@ -22,7 +27,7 @@ pub(crate) struct LaunchStatus {
 }
 
 /// Wait before the first launch retry; each later wait doubles up to LAUNCH_RETRY_MAX.
-pub(crate) const LAUNCH_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(5);
+const LAUNCH_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Longest wait between launch retries.
 const LAUNCH_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
@@ -199,7 +204,7 @@ async fn teardown_connection(state: &AppState) -> Option<String> {
 }
 
 /// Human-readable target for the activity log.
-pub(crate) fn conn_desc(conn: &ConnectionConfig) -> String {
+fn conn_desc(conn: &ConnectionConfig) -> String {
     match conn {
         ConnectionConfig::Ssh { ssh_host, ssh_user, .. } => {
             let user = ssh_user.as_deref().unwrap_or("");
@@ -248,18 +253,20 @@ async fn store_connection(
 }
 
 /// Whether a connect failed at the socket before any login, the one failure worth retrying.
-pub(crate) fn is_unreachable(e: &(dyn std::error::Error + 'static)) -> bool {
+fn is_unreachable(e: &(dyn std::error::Error + 'static)) -> bool {
     matches!(e.downcast_ref::<ctrlr_core::RpcError>(), Some(ctrlr_core::RpcError::Unreachable(_)))
 }
 
-/// Retry the launch connect with backoff while the host is unreachable, emitting each outcome.
-pub(crate) async fn retry_launch_connect(app: tauri::AppHandle, name: String, conn: ConnectionConfig) {
+/// Connect the launch profile, emitting each status and retrying while the host is unreachable.
+pub(crate) async fn launch_connect(app: tauri::AppHandle, name: String, conn: ConnectionConfig) {
+    let state = app.state::<AppState>();
     let mut delay = LAUNCH_RETRY_FIRST;
     loop {
-        tokio::time::sleep(delay).await;
-        let state = app.state::<AppState>();
-        if state.launch.lock().await.is_none() {
-            return;
+        {
+            let mut launch = state.launch.lock().await;
+            let Some(status) = launch.as_mut() else { return };
+            status.connecting = true;
+            app.emit("launch-status", status.clone()).ok();
         }
         let result = config::connect_with_config(&name, &conn)
             .await
@@ -268,30 +275,41 @@ pub(crate) async fn retry_launch_connect(app: tauri::AppHandle, name: String, co
         // held through the store; a manual connect waits for it, then replaces it
         let mut launch = state.launch.lock().await;
         let Some(status) = launch.as_mut() else { return };
-        match result {
+        let (unreachable, e) = match result {
             Ok((client, tunnel)) => {
                 *launch = None;
                 store_connection(&state, &name, &conn, client, tunnel).await;
                 app.emit("launch-connected", ()).ok();
                 return;
             }
-            Err((unreachable, e)) => {
-                status.attempt += 1;
-                status.error = format!("Could not connect to '{name}': {e}");
-                status.retry_at = None;
-                if unreachable {
-                    delay = (delay * 2).min(LAUNCH_RETRY_MAX);
-                    status.retry_at = Some(unix_now() + delay.as_secs() as i64);
-                } else {
-                    state.activity_log.error("connection", status.error.clone());
-                }
-                app.emit("launch-retry", status.clone()).ok();
-                if !unreachable {
-                    return;
-                }
-            }
+            Err(failure) => failure,
+        };
+        let first = status.error.is_empty();
+        if !first {
+            status.attempt += 1;
         }
+        status.connecting = false;
+        status.error = format!("Could not connect to '{name}': {e}");
+        status.retry_at = unreachable.then(|| unix_now() + delay.as_secs() as i64);
+        // a retry that fails the same way again is not news
+        if first || !unreachable {
+            state.activity_log.error("connection", status.error.clone());
+        }
+        app.emit("launch-status", status.clone()).ok();
+        drop(launch);
+        if !unreachable {
+            return;
+        }
+        tokio::time::sleep(delay).await;
+        delay = (delay * 2).min(LAUNCH_RETRY_MAX);
     }
+}
+
+/// Cancel the launch connect and its retries, leaving no connection.
+#[tauri::command]
+pub async fn cancel_launch_connect(state: State<'_, AppState>) -> Result<(), String> {
+    *state.launch.lock().await = None;
+    Ok(())
 }
 
 /// Save a profile and connect to it, rolling back the active profile if it fails.
@@ -387,7 +405,7 @@ pub async fn get_profile_settings(name: String) -> Result<Option<ConnectionSetti
     Ok(config.profiles.get(&name).map(|conn| ConnectionSettings::from_config(&name, conn)))
 }
 
-/// The failed launch connect and its retry, or null once any connect takes over.
+/// The launch connect, running or failed with its retry, or null once any connect takes over.
 #[tauri::command]
 pub async fn get_launch_status(state: State<'_, AppState>) -> Result<Option<LaunchStatus>, String> {
     Ok(state.launch.lock().await.clone())

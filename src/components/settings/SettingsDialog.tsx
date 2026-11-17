@@ -18,8 +18,7 @@ type Tab = "general" | "remote" | "ratio" | "scheduler" | "connection" | "debug"
 interface SettingsDialogProps {
   onConnected: () => void;
   onDisconnected?: () => void;
-  onClose?: () => void;
-  required?: boolean;
+  onClose: () => void;
   isConnected?: boolean;
   initialTab?: Tab;
   initialProfile?: string;
@@ -59,12 +58,11 @@ interface SettingsDialogProps {
   capabilities?: ServerCapabilities | null;
 }
 
-/** Settings dialog: app, server and connection tabs; stays open while a connection is required. */
+/** Settings dialog: app, server and connection tabs. */
 export function SettingsDialog({
   onConnected,
   onDisconnected,
   onClose,
-  required,
   isConnected: connected,
   initialTab,
   initialProfile,
@@ -104,7 +102,7 @@ export function SettingsDialog({
   capabilities,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>(initialTab ?? (required ? "connection" : "general"));
+  const [tab, setTab] = useState<Tab>(initialTab ?? "general");
   const [addMode, setAddMode] = useState(initialAddMode);
   // the Connection tab remounts on every visit; the add prompt belongs to the first
   useEffect(() => {
@@ -113,9 +111,8 @@ export function SettingsDialog({
 
   return (
     <DialogShell
-      onClose={onClose ?? (() => {})}
+      onClose={onClose}
       title={t("settings.title")}
-      dismissible={!required}
       bodyClassName="flex"
       // one size for every tab; resizing per tab moves the sidebar out from under the cursor
       size="panel"
@@ -131,11 +128,6 @@ export function SettingsDialog({
           <SidebarTab label={t("settings.connection")} active={tab === "connection"} onClick={() => setTab("connection")} />
           <SidebarTab label={t("settings.debug")} active={tab === "debug"} onClick={() => setTab("debug")} />
           <SidebarTab label={t("settings.about")} active={tab === "about"} onClick={() => setTab("about")} />
-          {required && (
-            <div className="mt-auto px-3 text-xs leading-tight" style={{ color: "var(--text-secondary)" }}>
-              {t("settings.configureConnection")}
-            </div>
-          )}
         </div>
 
         <div className="flex-1 p-4 overflow-auto min-h-0">

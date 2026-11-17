@@ -479,8 +479,13 @@ export async function getProfileSettings(name: string): Promise<ConnectionSettin
   return invoke("get_profile_settings", { name });
 }
 
-/** A failed launch connect, as the Connection screen shows it. */
+/** The launch connect, running or failed, as the Connect screen shows it. */
 export interface LaunchStatus {
+  /** Profile the launch connect targets, empty when config.toml could not be read. */
+  profile: string;
+  /** True while an attempt runs. */
+  connecting: boolean;
+  /** Why the last attempt failed, empty before the first one ends. */
   error: string;
   /** Retries made so far. */
   attempt: number;
@@ -488,9 +493,14 @@ export interface LaunchStatus {
   retry_at: number | null;
 }
 
-/** The failed launch connect and its retry, or null once any connect takes over. */
+/** The launch connect, running or failed with its retry, or null once any connect takes over. */
 export async function getLaunchStatus(): Promise<LaunchStatus | null> {
   return invoke("get_launch_status");
+}
+
+/** Cancel the launch connect and its retries, leaving no connection. */
+export async function cancelLaunchConnect(): Promise<void> {
+  return invoke("cancel_launch_connect");
 }
 
 /** Save a profile and its credential without connecting to it. */

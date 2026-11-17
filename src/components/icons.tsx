@@ -39,6 +39,40 @@ export function HomeIcon({ size = 12 }: { size?: number }) {
   );
 }
 
+/** Stroked glyph for a connection type: terminal, plug, code, globe or socket file. */
+export function ConnectionTypeIcon({ type, size = 20 }: { type: string; size?: number }) {
+  const shapes: Record<string, React.ReactNode> = {
+    ssh: (
+      <>
+        <rect x="3" y="4.5" width="18" height="15" rx="2" />
+        <path d="M7 10l3 2.5L7 15M12.5 15H17" />
+      </>
+    ),
+    tcp: <path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0V8zM12 16.5V21" />,
+    xmlrpc: <path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15" />,
+    http: (
+      <>
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.2 3.8 8.5s-1.3 6.2-3.8 8.5c-2.5-2.3-3.8-5.2-3.8-8.5S9.5 5.8 12 3.5z" />
+      </>
+    ),
+    unix: (
+      <>
+        <path d="M6.5 3.5h7l4 4v13h-11zM13.5 3.5v4h4" />
+        <circle cx="12" cy="14" r="2" />
+      </>
+    ),
+  };
+  return (
+    <svg
+      width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+    >
+      {shapes[type]}
+    </svg>
+  );
+}
+
 /** Filled triangle marking a sorted column's direction. */
 export function SortIcon({ asc, className }: { asc: boolean; className?: string }) {
   return (

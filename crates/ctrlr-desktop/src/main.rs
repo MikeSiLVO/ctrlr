@@ -48,9 +48,7 @@ use ctrlr_core::{RtorrentClient, SshTunnel};
 use ctrlr_core::config::{self, Config};
 use ctrlr_core::db::Database;
 
-use crate::connection::{
-    LAUNCH_RETRY_FIRST, LaunchStatus, conn_desc, is_unreachable, retry_launch_connect,
-};
+use crate::connection::{LaunchStatus, launch_connect};
 use crate::history::HistorySync;
 use crate::log::ActivityLog;
 
@@ -70,7 +68,7 @@ struct AppState {
     scheduler: Arc<scheduler::SchedulerManager>,
     tray: Arc<std::sync::Mutex<Option<tauri::tray::TrayIcon>>>,
     tray_info: Arc<std::sync::Mutex<Option<tauri::menu::MenuItem<tauri::Wry>>>>,
-    /// Failed launch connect and its retry, cleared once any connect takes over.
+    /// Launch connect, running or failed with its retry, cleared once any connect takes over.
     launch: Mutex<Option<LaunchStatus>>,
     history_sync: Mutex<HistorySync>,
 }
@@ -237,37 +235,22 @@ fn update_tray_info(
     Ok(())
 }
 
-/// Connect from the saved config if possible, then build and run the Tauri app.
+/// Build and run the Tauri app, connecting the saved active profile in the background.
 #[tokio::main]
 async fn main() {
-    let (client, tunnel, connect_error) = match config::connect_from_config().await {
-        Ok(Some((c, t))) => (Some(c), t, None),
-        Ok(None) => (None, None, None),
-        Err(e) => (None, None, Some((is_unreachable(&*e), e.to_string()))),
+    let status = |profile: String, connecting, error| LaunchStatus {
+        profile, connecting, error, attempt: 0, retry_at: None,
     };
-
-    let client_connected = client.is_some();
-    let loaded_config = Config::load().ok();
-    let active_profile = if client_connected {
-        loaded_config.as_ref().map(|c| c.active.clone())
-    } else {
-        None
-    };
-    let state_active_name = active_profile.clone().unwrap_or_default();
-    let active_conn = loaded_config.as_ref()
-        .and_then(|c| c.active_connection().cloned());
-    // an unreachable host is worth retrying, a bad password or config is not
-    let retry_target = connect_error.as_ref()
-        .filter(|(unreachable, _)| *unreachable)
-        .and_then(|_| Some((loaded_config.as_ref()?.active.clone(), active_conn.clone()?)));
-    let launch = connect_error.map(|(_, e)| LaunchStatus {
-        error: match &loaded_config {
-            Some(c) => format!("Could not connect to '{}': {e}", c.active),
-            None => format!("Could not connect: {e}"),
+    let (launch, launch_target) = match Config::load() {
+        Ok(config) => match config.active_connection() {
+            Some(conn) => (
+                Some(status(config.active.clone(), true, String::new())),
+                Some((config.active.clone(), conn.clone())),
+            ),
+            None => (None, None),
         },
-        attempt: 0,
-        retry_at: retry_target.as_ref().map(|_| unix_now() + LAUNCH_RETRY_FIRST.as_secs() as i64),
-    });
+        Err(e) => (Some(status(String::new(), false, format!("Could not read config.toml: {e}"))), None),
+    };
 
     let mut db_error = None;
     let db = Arc::new({
@@ -291,7 +274,7 @@ async fn main() {
         activity_log.error("database", format!("Failed to open database, history is kept only until exit: {e}"));
     }
 
-    let client_arc = Arc::new(Mutex::new(client.map(Arc::new)));
+    let client_arc = Arc::new(Mutex::new(None));
     let rss_manager = Arc::new(rss::RssManager::new(
         client_arc.clone(),
         activity_log.clone(),
@@ -305,10 +288,10 @@ async fn main() {
 
     let state = AppState {
         client: client_arc,
-        tunnel: Arc::new(Mutex::new(tunnel)),
+        tunnel: Arc::new(Mutex::new(None)),
         initial_open: std::sync::Mutex::new(Vec::new()),
         frontend_ready: std::sync::atomic::AtomicBool::new(false),
-        active_profile: Arc::new(Mutex::new(active_profile)),
+        active_profile: Arc::new(Mutex::new(None)),
         capabilities: Mutex::new(connection::Capabilities::default()),
         activity_log: activity_log.clone(),
         db: db.clone(),
@@ -320,14 +303,10 @@ async fn main() {
         history_sync: Mutex::new(HistorySync::default()),
     };
 
-    if client_connected {
-        let desc = active_conn.as_ref().map_or_else(|| "unknown".into(), conn_desc);
-        activity_log.info("connection", format!("Connected to '{}' ({desc})", state_active_name));
-    }
-    if let Some(l) = launch {
+    activity_log.info("connection", "Application started");
+    if let Some(l) = launch.filter(|l| !l.error.is_empty()) {
         activity_log.error("connection", l.error);
     }
-    activity_log.info("connection", "Application started");
 
     tauri::Builder::default()
         // single-instance must be registered before deep-link
@@ -407,6 +386,7 @@ async fn main() {
             connection::list_profiles,
             connection::get_profile_settings,
             connection::get_launch_status,
+            connection::cancel_launch_connect,
             connection::save_profile,
             connection::delete_profile,
             connection::rename_profile,
@@ -444,8 +424,8 @@ async fn main() {
         .setup(move |app| {
             app.state::<AppState>().activity_log.set_app_handle(app.handle().clone());
 
-            if let Some((name, conn)) = retry_target {
-                tauri::async_runtime::spawn(retry_launch_connect(app.handle().clone(), name, conn));
+            if let Some((name, conn)) = launch_target {
+                tauri::async_runtime::spawn(launch_connect(app.handle().clone(), name, conn));
             }
 
             {

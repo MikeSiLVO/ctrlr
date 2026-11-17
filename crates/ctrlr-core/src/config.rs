@@ -193,16 +193,6 @@ impl ConnectionConfig {
     }
 }
 
-/// Connect to the config file's active profile, None when it names none.
-pub async fn connect_from_config(
-) -> Result<Option<(crate::RtorrentClient, Option<Arc<crate::SshTunnel>>)>, Box<dyn std::error::Error>> {
-    let config = Config::load()?;
-    match config.active_connection() {
-        Some(conn) => connect_with_config(&config.active, conn).await.map(Some),
-        None => Ok(None),
-    }
-}
-
 /// Connect using an explicit config, its password from the OS keyring; only SSH connects up front.
 pub async fn connect_with_config(
     profile: &str,
