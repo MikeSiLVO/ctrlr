@@ -1,4 +1,4 @@
-//! Config files under ~/.ctrlr, OS keyring passwords, and connecting from a profile.
+//! Config files in the config directory, ~/.ctrlr by default, OS keyring passwords, and connecting.
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-/// App settings and connection profiles from ~/.ctrlr/config.toml.
+/// App settings and connection profiles from config.toml in the config directory.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Config {
     #[serde(default = "default_profile_name")]
@@ -102,8 +102,11 @@ impl Config {
     }
 }
 
-/// Directory holding ctrlr's config and data, under HOME or USERPROFILE.
+/// Directory for ctrlr's config and data: CTRLR_CONFIG_DIR, or .ctrlr under HOME or USERPROFILE.
 pub fn config_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("CTRLR_CONFIG_DIR").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
     std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .ok()
