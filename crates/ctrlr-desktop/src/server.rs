@@ -320,7 +320,18 @@ pub async fn save_ratio_groups(state: State<'_, AppState>, groups: Vec<RatioGrou
 #[tauri::command]
 pub async fn restore_ratio_groups(state: State<'_, AppState>) -> Result<Vec<i64>, String> {
     let client = get_client!(state);
-    let (server, pid) = server_instance(&client).await?;
+    let enabled = reapply_saved_groups(&client).await.inspect_err(|e| {
+        state.activity_log.error("settings", format!("Failed to re-apply the saved ratio groups: {e}"));
+    })?;
+    if !enabled.is_empty() {
+        state.activity_log.info("settings", "rTorrent restarted, re-applied the saved ratio groups");
+    }
+    Ok(enabled)
+}
+
+/// Reapply saved ratio groups when rTorrent's pid changed, recording the pid; returns enabled ids.
+async fn reapply_saved_groups(client: &RtorrentClient) -> Result<Vec<i64>, String> {
+    let (server, pid) = server_instance(client).await?;
     let mut saved: SavedRatioGroups = load_toml(SAVED_RATIO_FILE)?;
     let Some(entry) = saved.servers.get_mut(&server) else {
         return Ok(Vec::new());
@@ -328,13 +339,10 @@ pub async fn restore_ratio_groups(state: State<'_, AppState>) -> Result<Vec<i64>
     if entry.pid == pid {
         return Ok(Vec::new());
     }
-    apply_ratio_groups(&client, &entry.groups).await?;
+    apply_ratio_groups(client, &entry.groups).await?;
     entry.pid = pid;
     let enabled: Vec<i64> = entry.groups.iter().filter(|g| g.enabled).map(|g| g.id).collect();
     save_toml(SAVED_RATIO_FILE, &saved)?;
-    if !enabled.is_empty() {
-        state.activity_log.info("settings", "rTorrent restarted, re-applied the saved ratio groups");
-    }
     Ok(enabled)
 }
 

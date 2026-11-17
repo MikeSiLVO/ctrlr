@@ -6,7 +6,13 @@ import * as api from "../../api";
 import { ContextMenu } from "../ContextMenu";
 
 /** Peers tab: connected peers, with disconnect and ban where the server supports them. */
-export function PeersTab({ peers, torrent, loading, capabilities }: { peers: TorrentPeer[]; torrent: Torrent; loading: boolean; capabilities: ServerCapabilities | null }) {
+export function PeersTab({ peers, torrent, loading, capabilities, onError }: {
+  peers: TorrentPeer[];
+  torrent: Torrent;
+  loading: boolean;
+  capabilities: ServerCapabilities | null;
+  onError: (e: unknown) => void;
+}) {
   const { t } = useTranslation();
   const [ctxPeer, setCtxPeer] = useState<{ x: number; y: number; peer: TorrentPeer } | null>(null);
 
@@ -25,15 +31,15 @@ export function PeersTab({ peers, torrent, loading, capabilities }: { peers: Tor
   }
 
   async function handleDisconnectPeer(peer: TorrentPeer) {
-    try { await api.disconnectPeer(torrent.hash, peer.id_html); } catch { /* next poll */ }
+    await api.disconnectPeer(torrent.hash, peer.id_html).catch(onError);
   }
 
   async function handleBanPeer(peer: TorrentPeer) {
-    try { await api.banPeer(torrent.hash, peer.id_html); } catch { /* next poll */ }
+    await api.banPeer(torrent.hash, peer.id_html).catch(onError);
   }
 
   async function handleDisconnectSeeders() {
-    try { await api.disconnectSeeders(torrent.hash); } catch { /* next poll */ }
+    await api.disconnectSeeders(torrent.hash).catch(onError);
   }
 
   return (

@@ -3,10 +3,16 @@ import { useTranslation } from "react-i18next";
 import type { Torrent, TorrentTracker, ServerCapabilities } from "../../types";
 import { formatEta } from "../../format";
 import * as api from "../../api";
-import { INPUT_STYLE } from "../ui";
+import { INPUT_STYLE, wholeNumber } from "../ui";
 
 /** Trackers tab: trackers with enable toggles, force announce and an add form. */
-export function TrackersTab({ trackers, torrent, loading, capabilities }: { trackers: TorrentTracker[]; torrent: Torrent; loading: boolean; capabilities: ServerCapabilities | null }) {
+export function TrackersTab({ trackers, torrent, loading, capabilities, onError }: {
+  trackers: TorrentTracker[];
+  torrent: Torrent;
+  loading: boolean;
+  capabilities: ServerCapabilities | null;
+  onError: (e: unknown) => void;
+}) {
   const { t } = useTranslation();
   const [addUrl, setAddUrl] = useState("");
   const [addGroup, setAddGroup] = useState(0);
@@ -26,16 +32,18 @@ export function TrackersTab({ trackers, torrent, loading, capabilities }: { trac
 
   function handleToggle(index: number, url: string, newEnabled: boolean) {
     setOverrides((prev) => ({ ...prev, [url]: newEnabled }));
-    api.toggleTracker(torrent.hash, index, newEnabled).catch(() => {
+    api.toggleTracker(torrent.hash, index, newEnabled).catch((e) => {
       setOverrides((prev) => { const next = { ...prev }; delete next[url]; return next; });
+      onError(e);
     });
   }
 
   function handleForceAnnounce() {
-    setAnnounced(true);
-    api.forceAnnounce(torrent.hash).catch(() => {});
-    if (announceTimer.current) clearTimeout(announceTimer.current);
-    announceTimer.current = setTimeout(() => setAnnounced(false), 1500);
+    api.forceAnnounce(torrent.hash).then(() => {
+      setAnnounced(true);
+      if (announceTimer.current) clearTimeout(announceTimer.current);
+      announceTimer.current = setTimeout(() => setAnnounced(false), 1500);
+    }, onError);
   }
 
   async function handleAddTracker() {
@@ -43,7 +51,9 @@ export function TrackersTab({ trackers, torrent, loading, capabilities }: { trac
     try {
       await api.addTracker(torrent.hash, addGroup, addUrl.trim());
       setAddUrl("");
-    } catch { /* next poll */ }
+    } catch (e) {
+      onError(e);
+    }
   }
 
   return (
@@ -126,7 +136,7 @@ export function TrackersTab({ trackers, torrent, loading, capabilities }: { trac
           <input
             type="number"
             value={addGroup}
-            onChange={(e) => setAddGroup(Number(e.target.value) || 0)}
+            onChange={(e) => setAddGroup(Math.max(0, wholeNumber(e.target.value)))}
             className="w-12 px-1 py-0.5 rounded text-xs outline-none text-center"
             style={INPUT_STYLE}
             title={t("detail.trackers.group")}

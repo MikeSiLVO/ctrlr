@@ -594,7 +594,9 @@ pub async fn rss_clear_history(state: State<'_, AppState>) -> Result<(), String>
 /// Set background polling on or off, saving it to rss.toml and starting or stopping the loop.
 #[tauri::command]
 pub async fn rss_set_enabled(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
-    state.rss_manager.set_enabled(enabled).await?;
+    state.rss_manager.set_enabled(enabled).await.inspect_err(|e| {
+        state.activity_log.error("rss", format!("Failed to save RSS auto-download: {e}"));
+    })?;
     if enabled {
         state.rss_manager.start().await;
         state.activity_log.info("rss", "RSS auto-download enabled");

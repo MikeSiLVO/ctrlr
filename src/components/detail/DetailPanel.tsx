@@ -16,10 +16,11 @@ interface DetailPanelProps {
   torrent: Torrent | null;
   details: TorrentDetails | null;
   capabilities: ServerCapabilities | null;
+  onError: (e: unknown) => void;
 }
 
 /** Tabbed panel for the selected torrent, sampling its speed for the graph whatever the tab. */
-export function DetailPanel({ torrent, details, capabilities }: DetailPanelProps) {
+export function DetailPanel({ torrent, details, capabilities, onError }: DetailPanelProps) {
   const { t } = useTranslation();
   const files = details?.files ?? [];
   const peers = details?.peers ?? [];
@@ -98,11 +99,11 @@ export function DetailPanel({ torrent, details, capabilities }: DetailPanelProps
 
       <div className="flex-1 overflow-auto p-3 text-xs">
         {tab === "general" && <GeneralTab torrent={torrent} details={details} files={files} loading={detailsLoading} />}
-        {tab === "details" && <DetailsTab torrent={torrent} details={details} />}
+        {tab === "details" && <DetailsTab torrent={torrent} details={details} onError={onError} />}
         {/* keyed per torrent; pending priorities and collapsed folders belong to one torrent */}
-        {tab === "files" && <FilesTab key={torrent.hash} files={files} torrent={torrent} loading={detailsLoading} capabilities={capabilities} />}
-        {tab === "peers" && <PeersTab peers={peers} torrent={torrent} loading={detailsLoading} capabilities={capabilities} />}
-        {tab === "trackers" && <TrackersTab trackers={trackers} torrent={torrent} loading={detailsLoading} capabilities={capabilities} />}
+        {tab === "files" && <FilesTab key={torrent.hash} files={files} torrent={torrent} loading={detailsLoading} capabilities={capabilities} onError={onError} />}
+        {tab === "peers" && <PeersTab peers={peers} torrent={torrent} loading={detailsLoading} capabilities={capabilities} onError={onError} />}
+        {tab === "trackers" && <TrackersTab trackers={trackers} torrent={torrent} loading={detailsLoading} capabilities={capabilities} onError={onError} />}
         {tab === "speed" && <SpeedTab torrent={torrent} buffer={speedBuffer.current} />}
       </div>
     </div>

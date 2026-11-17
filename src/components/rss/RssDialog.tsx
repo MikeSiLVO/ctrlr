@@ -14,6 +14,7 @@ export function RssDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>("feeds");
   const [enabled, setEnabled] = useState(true);
+  const [toggleError, setToggleError] = useState<string | null>(null);
 
   useEffect(() => {
     api.rssIsEnabled().then(setEnabled).catch(() => {});
@@ -24,8 +25,9 @@ export function RssDialog({ onClose }: { onClose: () => void }) {
       const next = !enabled;
       await api.rssSetEnabled(next);
       setEnabled(next);
-    } catch {
-      // checkbox keeps the server's state
+      setToggleError(null);
+    } catch (e) {
+      setToggleError(String(e));
     }
   }
 
@@ -34,20 +36,27 @@ export function RssDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       title={t("rss.title")}
       headerExtra={
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={toggleEnabled}
-            className="accent-sky-500"
-          />
-          <span
-            className="text-xs"
-            style={{ color: enabled ? "var(--text-primary)" : "var(--text-secondary)" }}
-          >
-            {t("rss.autoDownload")}
-          </span>
-        </label>
+        <div className="flex items-center gap-3 min-w-0">
+          {toggleError && (
+            <span className="text-xs truncate" title={toggleError} style={{ color: "var(--danger)" }}>
+              {toggleError}
+            </span>
+          )}
+          <label className="flex items-center gap-2 cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={toggleEnabled}
+              className="accent-sky-500"
+            />
+            <span
+              className="text-xs"
+              style={{ color: enabled ? "var(--text-primary)" : "var(--text-secondary)" }}
+            >
+              {t("rss.autoDownload")}
+            </span>
+          </label>
+        </div>
       }
       bodyClassName="flex"
       size="full"

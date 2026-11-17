@@ -177,11 +177,13 @@ export function FilesTab({
   torrent,
   loading,
   capabilities,
+  onError,
 }: {
   files: TorrentFile[];
   torrent: Torrent;
   loading: boolean;
   capabilities: ServerCapabilities | null;
+  onError: (e: unknown) => void;
 }) {
   const { t } = useTranslation();
   const [ctxFile, setCtxFile] = useState<{ x: number; y: number; file: TorrentFile } | null>(null);
@@ -244,8 +246,9 @@ export function FilesTab({
     markPending([fileIndex], priority);
     try {
       await api.setFilePriority(torrent.hash, fileIndex, priority);
-    } catch {
+    } catch (e) {
       clearPending([fileIndex]);
+      onError(e);
     }
   }
 
@@ -257,11 +260,18 @@ export function FilesTab({
     }
     collect(node);
     markPending(indices, priority);
+    let firstError: unknown = null;
     const results = await Promise.all(
-      indices.map(i => api.setFilePriority(torrent.hash, i, priority).then(() => null, () => i)),
+      indices.map(i => api.setFilePriority(torrent.hash, i, priority).then(() => null, (e) => {
+        firstError ??= e;
+        return i;
+      })),
     );
     const failed = results.filter((i): i is number => i !== null);
-    if (failed.length > 0) clearPending(failed);
+    if (failed.length > 0) {
+      clearPending(failed);
+      onError(firstError);
+    }
   }
 
   function folderPriority(node: FileTreeNode): number | null {
@@ -432,13 +442,13 @@ export function FilesTab({
             ...(capabilities?.has_file_prioritize_first
               ? [{
                   label: t("detail.files.prioritizeFirst"),
-                  onClick: () => { api.prioritizeFirstPiece(torrent.hash, ctxFile.file.index, true).catch(() => {}); },
+                  onClick: () => { api.prioritizeFirstPiece(torrent.hash, ctxFile.file.index, true).catch(onError); },
                 }]
               : []),
             ...(capabilities?.has_file_prioritize_last
               ? [{
                   label: t("detail.files.prioritizeLast"),
-                  onClick: () => { api.prioritizeLastPiece(torrent.hash, ctxFile.file.index, true).catch(() => {}); },
+                  onClick: () => { api.prioritizeLastPiece(torrent.hash, ctxFile.file.index, true).catch(onError); },
                 }]
               : []),
           ]}

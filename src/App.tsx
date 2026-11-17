@@ -33,6 +33,7 @@ import { useUpdateCheck } from "./hooks/useUpdateCheck";
 import { useResizeHandle } from "./hooks/useResizeHandle";
 import { useDialog } from "./components/AppDialog";
 import { overlayOpen } from "./components/ui";
+import { CloseIcon } from "./components/icons";
 
 /** Filter torrents to one status bucket. */
 function filterTorrents(torrents: Torrent[], filter: StatusFilter): Torrent[] {
@@ -288,13 +289,13 @@ export default function App() {
       if (!ids?.length) return;
       const names = loadRatioGroupNames();
       sendNotification({ title: t("notification.ratioRestored"), body: ids.map((i) => names[i]).join(", ") });
-    }).catch(() => {});
+    }).catch((e) => setActionError(String(e)));
   }, [connected, activeProfile]);
 
   // while hidden, list feeds notifications and stats feed the tray; other polls pause
   const windowHidden = useWindowHidden();
   const visible = connected && !windowHidden;
-  const { data: torrents, error: torrentError, reset: resetTorrents } = usePoll(
+  const { data: torrents, error: torrentError, reset: resetTorrents, refresh: refreshTorrents } = usePoll(
     api.listTorrents,
     connected ? pollInterval : 0,
   );
@@ -556,8 +557,13 @@ export default function App() {
       await action();
     } catch (e) {
       setActionError(String(e));
+    } finally {
+      refreshTorrents();
     }
   }
+
+  /** Report a failed action's error in the banner over the list. */
+  const reportError = useCallback((e: unknown) => setActionError(String(e)), []);
 
   const handlePause = useCallback(() => {
     if (selectedHashArray.length > 0)
@@ -694,9 +700,24 @@ export default function App() {
         onAddProfile={() => setConnections({ add: true })}
       />
 
-      {(torrentError || actionError) && (
+      {torrentError && (
         <div className="px-3 py-1 text-xs" style={{ color: "var(--danger)" }}>
-          {torrentError || actionError}
+          {torrentError}
+        </div>
+      )}
+      {actionError && (
+        <div className="flex items-center gap-2 pl-3 pr-1 text-xs" style={{ color: "var(--danger)" }}>
+          <span className="flex-1 min-w-0 py-1">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            title={t("common.close")}
+            aria-label={t("common.close")}
+            className="flex items-center justify-center w-6 h-6 rounded shrink-0 hover:bg-[var(--bg-tertiary)]"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <CloseIcon />
+          </button>
         </div>
       )}
 
@@ -753,6 +774,7 @@ export default function App() {
               torrent={selected}
               details={details}
               capabilities={capabilities}
+              onError={reportError}
             />
           </div>
         </div>
@@ -762,6 +784,7 @@ export default function App() {
         stats={stats ?? null}
         limits={limits ?? null}
         onLimitsChanged={refreshLimits}
+        onError={reportError}
         freeDiskspace={freeDiskspace ?? null}
         totalSize={torrents ? torrents.reduce((sum, t) => sum + t.bytes_done, 0) : null}
         decimalSize={diskProvider === "whatbox"}

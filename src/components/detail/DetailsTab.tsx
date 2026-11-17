@@ -6,7 +6,11 @@ import * as api from "../../api";
 import { InfoRow } from "./InfoRow";
 
 /** Details tab: hash, directory, dates and metadata, with the added date editable on the server. */
-export function DetailsTab({ torrent: tor, details }: { torrent: Torrent; details: TorrentDetails | null }) {
+export function DetailsTab({ torrent: tor, details, onError }: {
+  torrent: Torrent;
+  details: TorrentDetails | null;
+  onError: (e: unknown) => void;
+}) {
   const { t } = useTranslation();
   const [editingAdded, setEditingAdded] = useState(false);
   const escapedRef = useRef(false);
@@ -26,7 +30,7 @@ export function DetailsTab({ torrent: tor, details }: { torrent: Torrent; detail
     if (!value) return;
     const epoch = Math.floor(new Date(value).getTime() / 1000);
     if (epoch > 0) {
-      await api.setDateAdded(tor.hash, epoch).catch(() => {});
+      await api.setDateAdded(tor.hash, epoch).catch(onError);
     }
   }
 

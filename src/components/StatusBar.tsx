@@ -12,6 +12,7 @@ interface StatusBarProps {
   stats: TransferStats | null;
   limits: [number, number] | null;
   onLimitsChanged: () => void;
+  onError: (e: unknown) => void;
   freeDiskspace: number | null;
   totalSize: number | null;
   decimalSize?: boolean;
@@ -114,7 +115,7 @@ function LimitEditor({
 
 /** Bottom bar of rates, totals, disk space and any update; global limits save to the server. */
 export function StatusBar({
-  stats, limits, onLimitsChanged, freeDiskspace, totalSize, decimalSize, update, onDismissUpdate,
+  stats, limits, onLimitsChanged, onError, freeDiskspace, totalSize, decimalSize, update, onDismissUpdate,
 }: StatusBarProps) {
   const { t } = useTranslation();
   const upLimit = limits ? limits[0] : 0;
@@ -187,14 +188,14 @@ export function StatusBar({
           arrow={"\u2191"}
           arrowColor="var(--success)"
           currentLimit={upLimit}
-          onSave={(kb) => api.setUploadLimit(kb).then(onLimitsChanged)}
+          onSave={(kb) => api.setUploadLimit(kb).then(onLimitsChanged, onError)}
         />
         <LimitEditor
           label={t("statusbar.dl")}
           arrow={"\u2193"}
           arrowColor="var(--accent)"
           currentLimit={downLimit}
-          onSave={(kb) => api.setDownloadLimit(kb).then(onLimitsChanged)}
+          onSave={(kb) => api.setDownloadLimit(kb).then(onLimitsChanged, onError)}
         />
       </div>
     </div>

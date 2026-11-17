@@ -10,6 +10,7 @@ export function usePoll<T>(
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
   const inFlight = useRef(false);
+  const queued = useRef(false);
   const generation = useRef(0);
 
   const doFetch = useCallback(async () => {
@@ -26,14 +27,27 @@ export function usePoll<T>(
       setError(String(e));
     } finally {
       // only the current generation owns the gate
-      if (gen === generation.current) inFlight.current = false;
+      if (gen === generation.current) {
+        inFlight.current = false;
+        if (queued.current) {
+          queued.current = false;
+          doFetch();
+        }
+      }
     }
   }, []);
+
+  /** Refresh now, or again once the fetch in flight ends, as its reply may predate a change. */
+  const refresh = useCallback(() => {
+    if (inFlight.current) queued.current = true;
+    else doFetch();
+  }, [doFetch]);
 
   /** Reset the data and error, discarding any reply still in flight. */
   const reset = useCallback(() => {
     generation.current += 1;
     inFlight.current = false;
+    queued.current = false;
     setData(null);
     setError(null);
   }, []);
@@ -41,6 +55,7 @@ export function usePoll<T>(
   useEffect(() => {
     generation.current += 1;
     inFlight.current = false;
+    queued.current = false;
     setData(null);
   }, [fetcher]);
 
@@ -51,5 +66,5 @@ export function usePoll<T>(
     return () => clearInterval(id);
   }, [intervalMs, doFetch, fetcher]);
 
-  return { data, error, refresh: doFetch, reset };
+  return { data, error, refresh, reset };
 }
