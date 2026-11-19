@@ -164,6 +164,7 @@ function DialogOverlay({
           <button
             type="button"
             onClick={handleOk}
+            autoFocus={dialog.type === "confirm"}
             className="px-4 py-1.5 rounded text-xs font-medium"
             style={{
               background: "var(--accent)",
