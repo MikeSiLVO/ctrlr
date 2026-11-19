@@ -115,6 +115,11 @@ export function Toolbar({
           placeholder={t("common.filter")}
           value={searchText}
           onChange={(e) => onSearchChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            onSearchChange("");
+            e.currentTarget.blur();
+          }}
           className="px-2 rounded text-xs"
           style={{
             background: "var(--bg-tertiary)",

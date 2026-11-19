@@ -589,12 +589,21 @@ export default function App() {
       handleAction(() => api.recheckTorrents(selectedHashArray));
   }, [selectedHashArray]);
 
+  const handleTogglePause = useCallback(() => {
+    if (selectedTorrents.length === 0) return;
+    if (isAnyPaused(selectedTorrents)) handleResume();
+    else handlePause();
+  }, [selectedTorrents, handlePause, handleResume]);
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       // a dialog or open dropdown owns the keyboard
       if (overlayOpen()) return;
+      // a closed dropdown opening on this key registers as an overlay only after it renders
+      if (e.defaultPrevented) return;
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
 
       if ((e.ctrlKey || e.metaKey) && e.key === "n") {
         e.preventDefault();
@@ -606,12 +615,10 @@ export default function App() {
         if (displayed.length > 0) {
           setSelectedHashes(new Set(displayed.map((t) => t.hash)));
         }
-      } else if (e.key === "Delete") {
+      } else if (plain && e.key === "Delete") {
         if (selectedHashArray.length > 0) handleRemove();
-      } else if (e.key === "p" || e.key === "P") {
-        if (selectedTorrents.length === 0) return;
-        if (isAnyPaused(selectedTorrents)) handleResume();
-        else handlePause();
+      } else if (plain && (e.key === "p" || e.key === "P")) {
+        handleTogglePause();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         if (displayed.length === 0) return;
@@ -632,12 +639,11 @@ export default function App() {
         }
       } else if (e.key === "Escape") {
         setSearchText("");
-        setCtxMenu(null);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [displayed, lastSelectedHash, selectedHashArray, selectedTorrents, handleRemove, handlePause, handleResume, showSearchBar]);
+  }, [displayed, lastSelectedHash, selectedHashArray, handleRemove, handleTogglePause, showSearchBar]);
 
   const ctxMenuDeps = {
     displayed, allThrottles, allLabels, capabilities, confirmRemove, t, handleAction, dialog, setMoveHashes, setPropsHash,
@@ -681,11 +687,7 @@ export default function App() {
         onSearchChange={setSearchText}
         onAdd={() => { setAddInitialSources([]); setAddInitialFiles([]); setShowAddDialog(true); }}
         onRemove={handleRemove}
-        onTogglePause={() => {
-          if (selectedTorrents.length === 0) return;
-          if (isAnyPaused(selectedTorrents)) handleResume();
-          else handlePause();
-        }}
+        onTogglePause={handleTogglePause}
         onRecheck={handleRecheck}
         onLog={() => setShowLog(true)}
         onRss={() => setShowRss(true)}
