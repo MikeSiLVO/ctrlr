@@ -13,6 +13,8 @@ interface TorrentTableProps {
   selectedHashes: Set<string>;
   sortField: SortField;
   sortAsc: boolean;
+  /** Row the arrow keys move from, scrolled into view when it changes. */
+  activeHash: string | null;
   onSelect: (hash: string, e: React.MouseEvent) => void;
   onSort: (field: SortField) => void;
   onContextMenu: (e: React.MouseEvent, torrent: Torrent, hashes: string[]) => void;
@@ -258,6 +260,7 @@ export function TorrentTable({
   selectedHashes,
   sortField,
   sortAsc,
+  activeHash,
   onSelect,
   onSort,
   onContextMenu,
@@ -278,6 +281,16 @@ export function TorrentTable({
   const [draggingField, setDraggingField] = useState<SortField | null>(null);
   const [dropTarget, setDropTarget] = useState<{ field: SortField; side: "left" | "right" } | null>(null);
   const theadRef = useRef<HTMLTableSectionElement>(null);
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
+
+  useEffect(() => {
+    if (!activeHash) return;
+    const row = tbodyRef.current?.querySelector<HTMLElement>(`tr[data-hash="${CSS.escape(activeHash)}"]`);
+    if (!row) return;
+    // the sticky header covers the top of the scroll area
+    row.style.scrollMarginTop = `${theadRef.current?.offsetHeight ?? 0}px`;
+    row.scrollIntoView({ block: "nearest" });
+  }, [activeHash]);
 
   useEffect(() => {
     saveJSON(STORAGE_KEY_VISIBLE, [...visibleCols]);
@@ -488,7 +501,7 @@ export function TorrentTable({
         </colgroup>
         <thead ref={theadRef}>
           <tr
-            style={{ background: "var(--bg-secondary)" }}
+            style={{ background: "var(--bg-secondary)", position: "sticky", top: 0, zIndex: 2 }}
             onContextMenu={(e) => {
               e.preventDefault();
               setHeaderMenu({ x: e.clientX, y: e.clientY });
@@ -552,13 +565,14 @@ export function TorrentTable({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={tbodyRef}>
           {torrents.map((tor, i) => {
             const status = torrentStatus(tor);
             const isSelected = selectedHashes.has(tor.hash);
             return (
               <tr
                 key={tor.hash}
+                data-hash={tor.hash}
                 onClick={(e) => onSelect(tor.hash, e)}
                 onContextMenu={(e) => {
                   e.preventDefault();

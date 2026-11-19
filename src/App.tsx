@@ -747,6 +747,7 @@ export default function App() {
               selectedHashes={selectedHashes}
               sortField={sortField}
               sortAsc={sortAsc}
+              activeHash={lastSelectedHash}
               onSelect={handleSelect}
               onSort={handleSort}
               onContextMenu={(e, _t, hashes) =>
