@@ -411,7 +411,7 @@ async fn fetch_feed(url: &str, cookie: &str) -> Result<Vec<FeedItem>, String> {
                 })
                 .or_else(|| entry.links.first().map(|l| l.href.clone()))
                 .unwrap_or_default();
-            let published = entry.published.or(entry.updated).map(|dt| dt.timestamp());
+            let published = entry.published.or(entry.updated).map(|dt| dt.timestamp().as_second());
 
             FeedItem {
                 title,
