@@ -75,7 +75,8 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.target }}" = "macos" ]; then
-            npx tauri build --target universal-apple-darwin
+            # a failed bundle_dmg.sh logs its own error only with --verbose
+            npx tauri build --target universal-apple-darwin --verbose
           else
             npx tauri build
           fi
