@@ -1,5 +1,55 @@
 # Changelog
 
+## [1.3.0] - 2026-12-08
+
+### Security
+- RSS feed and .torrent download errors no longer write the feed's URL, with its passkey, to the activity log
+- Updated russh, serde_json, url, cookie and curve25519-dalek for published security advisories
+
+### Added
+- A Connect screen for managing connections: saved profiles, a picker for the connection type and its form. The toolbar's edit button and "+ Add Profile" open it as a dialog, and Settings no longer has a Connection tab
+- Connecting shows its progress, with "Reaching the server" and "Logging in" steps for SSH, and Cancel stops it at any step
+- The folder browser has a Home button, and says when the server can't list a folder
+- The `CTRLR_CONFIG_DIR` environment variable sets the folder Ctrl+R keeps its settings and database in
+
+### Changed
+- The window opens right away at launch and connects in the background
+- Switching servers keeps the current connection until the new one connects. A failed switch opens that profile's form with the error
+- A server that doesn't answer fails after 10 seconds with its host and port named, with a warning from 5 seconds. A wrong SSH password fails within seconds
+- Every connect shows the same progress card and opens the main view with the list already loaded
+- A failed action shows in a line above the list that can be closed, and the list refreshes after each action instead of at the next poll
+- Errors from the detail tabs and the status bar show in that same line
+- The activity log opens as a dialog, newest entries first
+- Dialogs share one header with the title and a close button
+- The Add dialog always shows the URL field, and a URL typed there is added with the rest without pressing Enter
+- Enter accepts confirm dialogs, and Escape in the search box clears the filter
+- The torrent list header stays at the top while scrolling, and the arrow keys scroll the selected row into view
+- Number fields take whole numbers and keep values within their limits
+- RSS prefers an item's .torrent enclosure over its link, which is often a details page
+- An RSS rule with an unknown quality preference is refused on save
+- History gives names the spare width and keeps the row buttons at the right edge
+- Updated dependencies, including Tauri, russh, rusqlite, feed-rs, TypeScript and Vite
+
+### Fixed
+- Removing a torrent with its data could delete a whole shared folder when the torrent was added in ruTorrent with "Don't add torrent's name to path". Only the torrent's own files and the folders it leaves empty are deleted
+- Removing a torrent with its data left the data on disk when the torrent hadn't been opened since rTorrent restarted
+- Moving a torrent onto a file of the same name replaced that file. The move is refused
+- A failed move of a multi-file torrent pointed it one folder too deep
+- A failed move closed the folder picker without saying why
+- The folder browser hid folders that are links
+- .torrent files with names or paths that aren't UTF-8 couldn't be added
+- RSS marked an item downloaded when the server got something that isn't a .torrent
+- RSS "4K" and "UHD" quality preferences never matched
+- A failed profile switch left Ctrl+R disconnected while it still showed the old server as connected
+- After a disconnect, the previous server's torrents showed until the next server's list arrived
+- History could record torrents against the wrong server after a switch
+- History counted archived .torrents on the current page only, showed "No history" when loading failed, and deleting the only entry on the last page left an empty page
+- RSS download history errors didn't show
+- Remote settings stayed hidden for the whole session when the server's features couldn't be read at connect
+- A fresh install showed itself connected to a profile that didn't exist
+- Ctrl+P and Alt+P paused or resumed the selected torrents, and shortcuts also fired for keys a focused control had already handled
+- Failures to restore ratio groups weren't reported
+
 ## [1.2.0] - 2026-11-02
 
 ### Security
@@ -179,6 +229,7 @@ Initial public release.
 - Disk space monitoring with seedbox provider support
 - Cross-platform: Windows (NSIS), macOS (DMG), Linux (DEB/AppImage)
 
+[1.3.0]: https://github.com/MikeSiLVO/ctrlr/releases/tag/v1.3.0
 [1.2.0]: https://github.com/MikeSiLVO/ctrlr/releases/tag/v1.2.0
 [1.1.1]: https://github.com/MikeSiLVO/ctrlr-releases/releases/tag/v1.1.1
 [1.0.1]: https://github.com/MikeSiLVO/ctrlr-releases/releases/tag/v1.0.1

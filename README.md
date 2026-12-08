@@ -50,7 +50,7 @@ chmod +x ctrl-r_*.AppImage
 
 ## Getting Started
 
-On first launch, Ctrl+R opens the Settings dialog to configure your connection. Create a profile with one of the supported connection types:
+On first launch, Ctrl+R opens the Connect screen. Create a profile with one of the supported connection types:
 
 | Type | Use Case |
 |------|----------|
@@ -68,7 +68,7 @@ Passwords are stored in your OS credential store (Windows Credential Manager, ma
 
 ### Configuration
 
-All connection settings are managed through the Settings dialog.
+Profiles are managed on the Connect screen. While connected, the connection menu in the toolbar opens it to edit a profile or add one.
 
 ## Features
 
