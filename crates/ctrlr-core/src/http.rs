@@ -1,5 +1,17 @@
 //! HTTP(S) transport for JSON-RPC proxies and XML-RPC endpoints.
+use std::error::Error;
+
 use crate::rpc::{MAX_RESPONSE, RpcError};
+
+/// Build an HTTP client, making ring the process TLS provider; fails on Linux without CA certs.
+pub fn build_client(builder: reqwest::ClientBuilder) -> Result<reqwest::Client, String> {
+    // an Err only means an earlier call installed it
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    builder.build().map_err(|e| {
+        let cause = e.source().map_or_else(|| e.to_string(), |s| s.to_string());
+        format!("HTTPS setup failed: {cause}")
+    })
+}
 
 /// Send an RPC body as an HTTP POST and return the reply body, failing on a non-2xx status.
 pub async fn request(

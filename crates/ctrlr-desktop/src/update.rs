@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use ctrlr_core::http::build_client;
+
 /// GitHub API endpoint for the newest published release.
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/MikeSiLVO/ctrlr/releases/latest";
 
@@ -23,18 +25,19 @@ struct Release {
 }
 
 /// HTTP client for the release lookup; GitHub's API refuses requests without a user agent.
-static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .user_agent(concat!("ctrlr/", env!("CARGO_PKG_VERSION")))
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(20))
-        .build()
-        .unwrap_or_default()
+static CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+    build_client(
+        reqwest::Client::builder()
+            .user_agent(concat!("ctrlr/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(20)),
+    )
 });
 
 /// Check GitHub for a release newer than the given version, None when there is none.
 pub async fn check(current: &semver::Version) -> Result<Option<UpdateInfo>, String> {
-    let resp = CLIENT
+    let client = CLIENT.as_ref().map_err(String::clone)?;
+    let resp = client
         .get(LATEST_RELEASE_URL)
         .header("Accept", "application/vnd.github+json")
         .send()

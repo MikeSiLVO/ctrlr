@@ -84,8 +84,8 @@ pub enum ConnectionTarget {
 pub struct RtorrentClient {
     target: ConnectionTarget,
     request_id: AtomicU64,
-    /// Reusable HTTP client for connection pooling / TLS session reuse.
-    http_client: reqwest::Client,
+    /// Reusable HTTP client for connection pooling / TLS session reuse, or why it failed to build.
+    http_client: Result<reqwest::Client, String>,
 }
 
 impl RtorrentClient {
@@ -95,11 +95,11 @@ impl RtorrentClient {
             target,
             request_id: AtomicU64::new(1),
             // a stalled endpoint would otherwise hang the poll loop forever
-            http_client: reqwest::Client::builder()
-                .connect_timeout(std::time::Duration::from_secs(15))
-                .timeout(std::time::Duration::from_secs(30))
-                .build()
-                .unwrap_or_default(),
+            http_client: http::build_client(
+                reqwest::Client::builder()
+                    .connect_timeout(std::time::Duration::from_secs(15))
+                    .timeout(std::time::Duration::from_secs(30)),
+            ),
         }
     }
 
@@ -1050,6 +1050,11 @@ impl RtorrentClient {
         Ok(())
     }
 
+    /// HTTP client for a request, failing with the error from building it.
+    fn http_client(&self) -> Result<&reqwest::Client, RpcError> {
+        self.http_client.as_ref().map_err(|e| RpcError::Connection(e.clone()))
+    }
+
     /// Send an encoded request over the target's transport and return the response body.
     async fn send_raw(&self, body: &[u8]) -> Result<Vec<u8>, RpcError> {
         match &self.target {
@@ -1069,7 +1074,7 @@ impl RtorrentClient {
                 password,
             } => {
                 http::request(
-                    &self.http_client, url, body, "application/json",
+                    self.http_client()?, url, body, "application/json",
                     username.as_deref(), password.as_deref(),
                 ).await
             }
@@ -1079,7 +1084,7 @@ impl RtorrentClient {
                 password,
             } => {
                 http::request(
-                    &self.http_client, url, body, "text/xml",
+                    self.http_client()?, url, body, "text/xml",
                     username.as_deref(), password.as_deref(),
                 ).await
             }

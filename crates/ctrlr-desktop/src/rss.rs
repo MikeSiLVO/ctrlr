@@ -9,6 +9,7 @@ use tauri::{Emitter, State};
 use tokio::sync::Mutex;
 
 use ctrlr_core::db::Database;
+use ctrlr_core::http::build_client;
 use ctrlr_core::rss::config::{RssConfig, RssFeed, RssRule};
 use ctrlr_core::rss::history::{DownloadHistory, DownloadRecord};
 use ctrlr_core::rss::matcher;
@@ -369,17 +370,18 @@ impl RssManager {
 }
 
 /// HTTP client shared by every feed and .torrent request; a stalled tracker must not hang a poll.
-static FEED_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
-        .build()
-        .unwrap_or_default()
+static FEED_CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+    build_client(
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(60)),
+    )
 });
 
 /// Fetch a feed or .torrent url's body, sending the cookie when set; fails on a non-2xx status.
 async fn fetch_bytes(url: &str, cookie: &str) -> Result<Vec<u8>, String> {
-    let mut req = FEED_CLIENT.get(url);
+    let client = FEED_CLIENT.as_ref().map_err(String::clone)?;
+    let mut req = client.get(url);
     if !cookie.is_empty() {
         req = req.header("Cookie", cookie);
     }
