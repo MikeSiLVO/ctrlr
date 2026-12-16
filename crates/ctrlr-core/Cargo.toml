@@ -15,9 +15,18 @@ toml = { workspace = true }
 reqwest = { workspace = true }
 urlencoding = { workspace = true }
 russh = { workspace = true }
-keyring = { workspace = true }
+keyring-core = { workspace = true }
 serde_bencode = { workspace = true }
 sha1_smol = { workspace = true }
 quick-xml = { workspace = true }
 regex = { workspace = true }
 rusqlite = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service-keyring-store = { workspace = true }

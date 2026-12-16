@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use keyring_core::Entry;
+use keyring_core::api::CredentialStoreApi;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -149,9 +151,22 @@ pub fn save_toml<T: Serialize>(name: &str, value: &T) -> Result<(), String> {
 /// Service name that groups ctrlr's entries in the OS credential store.
 const KEYRING_SERVICE: &str = "ctrlr";
 
+/// Entry in the OS credential store, built on a new store each call.
+fn credential_entry(key: &str) -> keyring_core::Result<Entry> {
+    #[cfg(target_os = "macos")]
+    use apple_native_keyring_store::keychain::Store;
+    #[cfg(target_os = "linux")]
+    use dbus_secret_service_keyring_store::Store;
+    #[cfg(windows)]
+    use windows_native_keyring_store::Store;
+
+    // a kept store stops working once the Linux keyring service restarts
+    Store::new()?.build(KEYRING_SERVICE, key, None)
+}
+
 /// Save a password in the OS credential store.
 pub fn save_credential(key: &str, password: &str) -> Result<(), String> {
-    keyring::Entry::new(KEYRING_SERVICE, key)
+    credential_entry(key)
         .and_then(|entry| entry.set_password(password))
         .map_err(|e| format!("failed to save credential: {e}"))
 }
@@ -163,16 +178,16 @@ pub fn load_credential(key: &str) -> Option<String> {
 
 /// Read a password from the OS credential store, None only when no entry exists.
 pub fn read_credential(key: &str) -> Result<Option<String>, String> {
-    match keyring::Entry::new(KEYRING_SERVICE, key).and_then(|entry| entry.get_password()) {
+    match credential_entry(key).and_then(|entry| entry.get_password()) {
         Ok(pw) => Ok(Some(pw)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(keyring_core::Error::NoEntry) => Ok(None),
         Err(e) => Err(format!("failed to read credential: {e}")),
     }
 }
 
 /// Delete a password from the OS credential store.
 pub fn delete_credential(key: &str) -> Result<(), String> {
-    keyring::Entry::new(KEYRING_SERVICE, key)
+    credential_entry(key)
         .and_then(|entry| entry.delete_credential())
         .map_err(|e| format!("failed to delete credential: {e}"))
 }
