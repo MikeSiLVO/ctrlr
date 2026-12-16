@@ -2,11 +2,10 @@
 
 use std::sync::Arc;
 
+use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tokio::sync::Mutex;
-
-use chrono::{Datelike, Timelike};
 
 use ctrlr_core::config::{load_toml, save_toml};
 use ctrlr_core::RtorrentClient;
@@ -81,8 +80,8 @@ impl SchedulerGrid {
 
     /// Get the profile index for the current local day and hour, with that day and hour.
     pub fn active_now(&self) -> SchedulerActive {
-        let now = chrono::Local::now();
-        let day = now.weekday().num_days_from_monday() as usize;
+        let now = ZonedDateTime::now();
+        let day = now.weekday().to_monday_zero_offset() as usize;
         let hour = now.hour() as usize;
         SchedulerActive { profile_index: self.get(day, hour), day, hour }
     }
