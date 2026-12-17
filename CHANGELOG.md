@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.1] - 2026-12-16
+
+### Security
+- Updated ecdsa and p521 for a published security advisory about leaking P-521 private keys. Ctrl+R's SSH logins weren't affected
+
+### Changed
+- HTTPS connections trust the operating system's certificates instead of a built-in list, so a server with a private certificate works once the system trusts it
+- Updated dependencies, including reqwest, rusqlite, i18next and Vite
+
 ## [1.3.0] - 2026-12-08
 
 ### Security
@@ -229,6 +238,7 @@ Initial public release.
 - Disk space monitoring with seedbox provider support
 - Cross-platform: Windows (NSIS), macOS (DMG), Linux (DEB/AppImage)
 
+[1.3.1]: https://github.com/MikeSiLVO/ctrlr/releases/tag/v1.3.1
 [1.3.0]: https://github.com/MikeSiLVO/ctrlr/releases/tag/v1.3.0
 [1.2.0]: https://github.com/MikeSiLVO/ctrlr/releases/tag/v1.2.0
 [1.1.1]: https://github.com/MikeSiLVO/ctrlr-releases/releases/tag/v1.1.1
