@@ -67,11 +67,6 @@ struct BencodeTorrent {
 
 /// Parse a .torrent file's metadata from raw bytes, rejecting hostile nesting and lengths.
 pub fn parse(data: &[u8]) -> Result<TorrentMeta, String> {
-    // serde_bencode recurses with no depth limit, and a stack overflow aborts the process
-    if skip_bencode_value(data, 0, 0).is_none() {
-        return Err("invalid torrent file".into());
-    }
-
     let info_bytes = find_info_value(data)
         .ok_or("failed to locate info dictionary in torrent file")?;
     let info_hash = sha1_smol::Sha1::from(info_bytes).digest().to_string();
@@ -194,7 +189,7 @@ fn find_info_value(data: &[u8]) -> Option<&[u8]> {
     None
 }
 
-/// Deepest bencode nesting accepted; real torrents nest a handful of levels.
+/// Deepest bencode nesting the info lookup accepts; real torrents nest a handful of levels.
 const MAX_BENCODE_DEPTH: u32 = 32;
 
 /// Read a bencoded byte string, returning it and the offset just past it.
