@@ -35,7 +35,7 @@ keyring-core = "1"
 windows-native-keyring-store = { version = "1", default-features = false }
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
-serde_bencode = "0.2"
+serde_bencode = "0.2.5"
 sha1_smol = "1"
 quick-xml = "0.42"
 tauri-plugin-notification = "2"
