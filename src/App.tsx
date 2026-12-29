@@ -112,6 +112,14 @@ function sortTorrents(
   return sorted;
 }
 
+/** Nearest candidate at or below a row, else above; null when the row or a match is missing. */
+function nearestRow(rows: Torrent[], hash: string | null, candidates: Set<string>): string | null {
+  const from = rows.findIndex((t) => t.hash === hash);
+  if (from < 0) return null;
+  const outward = [...rows.slice(from), ...rows.slice(0, from).reverse()];
+  return outward.find((t) => candidates.has(t.hash))?.hash ?? null;
+}
+
 /** Read a local .torrent into the bytes and file name the add dialog takes. */
 async function readTorrentFile(path: string): Promise<{ data: number[]; name: string }> {
   const data = await api.readFileBytes(path);
@@ -382,26 +390,25 @@ export default function App() {
 
   const selected = displayed.find((t) => t.hash === lastSelectedHash) ?? null;
 
+  const viewKey = JSON.stringify([filter, labelFilter, throttleFilter, searchText]);
+  const prevViewRef = useRef({ key: viewKey, rows: displayed });
   useEffect(() => {
-    const displayedHashSet = new Set(displayed.map((t) => t.hash));
-    setSelectedHashes((prev) => {
-      const visible = new Set([...prev].filter((h) => displayedHashSet.has(h)));
-      if (visible.size !== prev.size) {
-        if (visible.size === 0 && displayed.length > 0) {
-          setLastSelectedHash(displayed[0].hash);
-          return new Set([displayed[0].hash]);
-        }
-        setLastSelectedHash((prevLast) =>
-          prevLast && !visible.has(prevLast) && visible.size > 0 ? [...visible][0] : prevLast
-        );
-        return visible;
-      }
-      if (prev.size === 0 && displayed.length > 0) {
-        setLastSelectedHash(displayed[0].hash);
-        return new Set([displayed[0].hash]);
-      }
-      return prev;
-    });
+    // a selection hidden by a new filter or search falls back to the first row
+    const before = prevViewRef.current.key === viewKey ? prevViewRef.current.rows : [];
+    prevViewRef.current = { key: viewKey, rows: displayed };
+
+    const shown = new Set(displayed.map((t) => t.hash));
+    const kept = new Set([...selectedHashes].filter((h) => shown.has(h)));
+    if (kept.size > 0 && kept.size === selectedHashes.size) return;
+
+    const candidates = kept.size > 0 ? kept : shown;
+    const active = lastSelectedHash && candidates.has(lastSelectedHash)
+      ? lastSelectedHash
+      : nearestRow(before, lastSelectedHash, candidates)
+        ?? displayed.find((t) => candidates.has(t.hash))?.hash
+        ?? null;
+    setSelectedHashes(kept.size > 0 ? kept : new Set(active ? [active] : []));
+    setLastSelectedHash(active);
   }, [displayed]);
 
   const selectedTorrents = displayed.filter((t) => selectedHashes.has(t.hash));
