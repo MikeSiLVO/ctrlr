@@ -6,6 +6,7 @@ use crate::rpc::{MAX_RESPONSE, RpcError};
 /// Build an HTTP client, making ring the process TLS provider; fails on Linux without CA certs.
 pub fn build_client(builder: reqwest::ClientBuilder) -> Result<reqwest::Client, String> {
     // an Err only means an earlier call installed it
+    #[allow(deprecated, reason = "flagged only for lacking post-quantum key exchange")]
     let _ = rustls::crypto::ring::default_provider().install_default();
     builder.build().map_err(|e| {
         let cause = e.source().map_or_else(|| e.to_string(), |s| s.to_string());
